@@ -11,11 +11,12 @@ CS2134 Database Systems project. A web system for a supermarket: inventory, bill
 ## Folder layout
 
 ```
+.env.example  copy to .env (your passwords, never committed)
 database/   schema.sql (tables, triggers, views, procedures) and seed.sql (sample data)
 docs/       SRS, phase plan, database design, ER diagram
-public/     web pages (HTML, CSS, JS)
+public/     web pages: css/app.css (design system), js/ui.js + js/layout.js (shared), js/pages/*.js (one per page)
 scripts/    database tools: reset, seed generator, tests, ER page builder
-src/        Express server code
+src/        Express API: auth.js (login, role checks), routes/*.js (one file per area)
 ```
 
 ## Setup (do this once on your PC)

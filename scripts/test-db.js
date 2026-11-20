@@ -16,6 +16,7 @@ const connect = () => mysql.createConnection({
   password: process.env.DB_PASSWORD,
   database: TEST_DB,
   multipleStatements: true,
+  charset: 'UTF8MB4_0900_AI_CI',
   decimalNumbers: true,
   dateStrings: true,
 });

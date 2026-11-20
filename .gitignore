@@ -24,3 +24,6 @@ desktop.ini
 
 # Word lock files
 ~$*
+
+# Local editor/agent settings
+.claude/

@@ -1,14 +1,53 @@
 // Main entry point: starts the Express web server.
-require('dotenv').config();
+require('dotenv').config({ quiet: true });
 const path = require('path');
 const express = require('express');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
 const pool = require('./db');
+const { sessionUser, requireAuth } = require('./auth');
+const { errorHandler, HttpError } = require('./http');
 
 const app = express();
-app.use(express.json());
-app.use(express.static(path.join(__dirname, '..', 'public')));
+const PUBLIC = path.join(__dirname, '..', 'public');
 
-// Health check: shows whether the server can talk to MySQL.
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      'default-src': ["'self'"],
+      'script-src': ["'self'"],
+      'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'], // inline style attributes only; scripts stay strict
+      'font-src': ["'self'", 'https://fonts.gstatic.com'],
+      'img-src': ["'self'", 'data:'],
+      'upgrade-insecure-requests': null, // the app runs on plain http://localhost
+    },
+  },
+}));
+app.use(express.json({ limit: '200kb' }));
+app.use(cookieParser());
+
+// ---------- Pages: log in first, and only pages your role may open ----------
+// (The API checks permissions again on every call; this just keeps people out of pages.)
+const PAGE_PERMISSIONS = {
+  '/dashboard.html': 'dashboard.view',
+  '/staff.html': 'users.manage',
+  '/roles.html': 'permissions.manage',
+  '/activity.html': 'activity.view',
+  '/settings.html': 'settings.manage',
+};
+app.get(['/', '/index.html'], (req, res) => res.redirect('/dashboard.html'));
+app.use(async (req, res, next) => {
+  if (req.method !== 'GET' || !req.path.endsWith('.html') || req.path === '/login.html') return next();
+  const user = await sessionUser(req);
+  if (!user) return res.redirect(`/login.html?next=${encodeURIComponent(req.path)}`);
+  const needed = PAGE_PERMISSIONS[req.path];
+  if (needed && !user.permissions.has(needed)) return res.redirect('/dashboard.html?denied=1');
+  next();
+});
+app.use(express.static(PUBLIC, { extensions: ['html'] }));
+
+// ---------- API ----------
 app.get('/api/health', async (req, res) => {
   try {
     const [rows] = await pool.query('SELECT VERSION() AS mysql_version, DATABASE() AS db');
@@ -17,6 +56,15 @@ app.get('/api/health', async (req, res) => {
     res.status(500).json({ status: 'error', message: err.message });
   }
 });
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api', requireAuth);                       // everything below needs a login
+app.use('/api/dashboard', require('./routes/dashboard'));
+app.use('/api/users', require('./routes/users'));
+app.use('/api/roles', require('./routes/roles'));
+app.use('/api/activity', require('./routes/activity'));
+app.use('/api/settings', require('./routes/settings'));
+app.use('/api', (req, res, next) => next(new HttpError(404, 'Unknown API route.')));
+app.use(errorHandler);
 
 const PORT = Number(process.env.PORT) || 5050;
 app.listen(PORT, () => {
