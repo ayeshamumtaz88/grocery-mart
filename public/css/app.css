@@ -489,3 +489,51 @@ textarea.input { height: auto; min-height: 80px; padding: 10px 12px; resize: ver
 @media (max-width: 560px) { .grid-4 { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media print { .sidebar, .topbar, .page-actions { display: none !important; } .app { display: block; } }
+
+/* ---------- tabs ---------- */
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); padding: 0 12px; overflow-x: auto; }
+.tab {
+  position: relative; height: 46px; padding: 0 12px; border: 0; background: none; color: var(--text-2);
+  font-weight: 600; font-size: 13.5px; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px;
+}
+.tab:hover { color: var(--text); }
+.tab[aria-selected="true"] { color: var(--brand-ink); }
+.tab[aria-selected="true"]::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--brand); }
+.tab .count { font-size: 11.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--surface-3); color: var(--text-2); }
+
+/* ---------- segmented control ---------- */
+.segmented { display: inline-flex; padding: 3px; gap: 2px; border-radius: 10px; background: var(--surface-3); }
+.segmented button {
+  height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: var(--text-2);
+  font-weight: 600; font-size: 13px; cursor: pointer;
+}
+.segmented button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); }
+
+/* ---------- definition grid ---------- */
+.dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 16px 24px; }
+.dl dt { font-size: 12px; color: var(--text-3); font-weight: 500; margin-bottom: 2px; }
+.dl dd { margin: 0; font-weight: 600; }
+
+/* ---------- category tree ---------- */
+.tree-row td:first-child { padding-left: calc(16px + var(--depth, 0) * 26px); }
+.tree-name { display: inline-flex; align-items: center; gap: 8px; }
+.tree-name .twig { width: 14px; height: 14px; color: var(--text-3); }
+.tree-row.dept .cell-main { font-size: 14px; }
+.tree-row.inactive { opacity: .55; }
+
+/* ---------- product header ---------- */
+.prod-head { display: flex; gap: 16px; align-items: flex-start; }
+.prod-icon {
+  width: 56px; height: 56px; border-radius: 14px; flex: none; display: grid; place-items: center;
+  background: var(--brand-soft); color: var(--brand-ink);
+}
+.prod-icon svg { width: 28px; height: 28px; }
+.badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.code-pill { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); }
+.units-editor { display: flex; flex-direction: column; gap: 10px; }
+.unit-row { display: grid; grid-template-columns: 1.4fr .9fr 1.3fr 1fr .9fr .9fr auto; gap: 8px; align-items: end; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.unit-row .field > label { font-size: 12px; }
+.unit-row .input { height: 36px; }
+.offer { font-weight: 700; font-size: 15px; }
+.clickable { cursor: pointer; }
+@media (max-width: 1100px) { .unit-row { grid-template-columns: 1fr 1fr; } }

@@ -35,6 +35,10 @@ const PAGE_PERMISSIONS = {
   '/roles.html': 'permissions.manage',
   '/activity.html': 'activity.view',
   '/settings.html': 'settings.manage',
+  '/products.html': 'products.view',
+  '/product.html': 'products.view',
+  '/categories.html': 'categories.edit',
+  '/promotions.html': 'promotions.edit',
 };
 app.get(['/', '/index.html'], (req, res) => res.redirect('/dashboard.html'));
 app.use(async (req, res, next) => {
@@ -63,6 +67,9 @@ app.use('/api/users', require('./routes/users'));
 app.use('/api/roles', require('./routes/roles'));
 app.use('/api/activity', require('./routes/activity'));
 app.use('/api/settings', require('./routes/settings'));
+app.use('/api', require('./routes/categories'));      // /api/categories, /api/tax-classes
+app.use('/api', require('./routes/products'));        // /api/products, /api/units
+app.use('/api/promotions', require('./routes/promotions'));
 app.use('/api', (req, res, next) => next(new HttpError(404, 'Unknown API route.')));
 app.use(errorHandler);
 

@@ -9,6 +9,11 @@ GM.layout = (() => {
     { label: 'Overview', items: [
       { href: '/dashboard.html', text: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     ] },
+    { label: 'Catalog', items: [
+      { href: '/products.html', text: 'Products', icon: 'box', perm: 'products.view', also: ['/product.html'] },
+      { href: '/categories.html', text: 'Categories & tax', icon: 'layers', perm: 'categories.edit' },
+      { href: '/promotions.html', text: 'Promotions', icon: 'sparkles', perm: 'promotions.edit' },
+    ] },
     { label: 'Administration', items: [
       { href: '/staff.html', text: 'Staff', icon: 'users', perm: 'users.manage' },
       { href: '/roles.html', text: 'Roles & permissions', icon: 'shield', perm: 'permissions.manage' },
@@ -29,7 +34,7 @@ GM.layout = (() => {
       const items = g.items.filter((i) => perms.has(i.perm));
       if (!items.length) return '';
       return html`<div class="nav-group"><div class="nav-label">${g.label}</div>${raw(items.map((i) => html`
-        <a class="nav-link" href="${i.href}" ${raw(location.pathname === i.href ? 'aria-current="page"' : '')}>
+        <a class="nav-link" href="${i.href}" ${raw(location.pathname === i.href || (i.also || []).includes(location.pathname) ? 'aria-current="page"' : '')}>
           ${raw(icon(i.icon))}<span>${i.text}</span></a>`).join(''))}</div>`;
     }).join('');
 
