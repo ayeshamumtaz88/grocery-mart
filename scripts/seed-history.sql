@@ -346,12 +346,12 @@ BEGIN
   -- Operating expenses (FR-FIN-04)
   IF DAY(p_day) = 1 THEN
     INSERT INTO expenses (expense_category_id, amount, method_code, expense_date, description, recorded_by, created_at) VALUES
-      (1, 120000, 'BANK_TRANSFER', p_day, 'Shop rent', 2, p_day + INTERVAL 10 HOUR),
-      (2, 195000, 'BANK_TRANSFER', p_day, 'Staff salaries', 2, p_day + INTERVAL 10 HOUR);
+      (1, 100000, 'BANK_TRANSFER', p_day, 'Shop rent', 2, p_day + INTERVAL 10 HOUR),
+      (2, 175000, 'BANK_TRANSFER', p_day, 'Staff salaries', 2, p_day + INTERVAL 10 HOUR);
   END IF;
   IF DAY(p_day) = 10 THEN
     INSERT INTO expenses (expense_category_id, amount, method_code, expense_date, description, recorded_by, created_at)
-    VALUES (3, ROUND(38000 + IF(v_sum, 34000, 0) + RAND() * 8000, -2), 'BANK_TRANSFER', p_day, 'Electricity bill', 2,
+    VALUES (3, ROUND(32000 + IF(v_sum, 28000, 0) + RAND() * 6000, -2), 'BANK_TRANSFER', p_day, 'Electricity bill', 2,
             p_day + INTERVAL 12 HOUR);
   END IF;
   IF DAY(p_day) = 20 AND RAND() < 0.7 THEN

@@ -196,7 +196,7 @@ const catalog = [
 
   P('P055', 'Chicken Boneless', null, 'Meat & Poultry > Chicken', 'EXEMPT', 'g', true, 3, 4, { e: 0.6 }, 0.15, [['S2', 1]],
     [['Kilogram', 1000, 1150, null, [0.5, 2, 0.5], 1, 'int:CBL'], ['Crate (10 kg)', 10000, null, null, null, 0, 'buy']]),
-  P('P056', 'Whole Chicken', null, 'Meat & Poultry > Chicken', 'EXEMPT', 'g', true, 2, 4, { e: 0.6 }, 0.15, [['S2', 1]],
+  P('P056', 'Whole Chicken', null, 'Meat & Poultry > Chicken', 'EXEMPT', 'g', true, 3, 4, { e: 0.6 }, 0.15, [['S2', 1]],
     [['Kilogram', 1000, 620, null, [1, 2.5, 0.5], 1, 'int:CWH'], ['Crate (15 kg)', 15000, null, null, null, 0, 'buy']]),
 
   P('P060', 'Bath Soap 115 g', 'Fresh Bloom', 'Personal Care > Soap', 'STANDARD', 'pc', false, null, 4, {}, 0.20, [['S4', 1], ['S1', 1.03]],
@@ -244,6 +244,8 @@ function categoryId(pathStr) {
 
 // ---------- build products, units, prices, supplier links ------------
 const taxId = { EXEMPT: 1, REDUCED: 2, STANDARD: 3 };
+const taxRate = { EXEMPT: 0, REDUCED: 10, STANDARD: 18 };
+const MARGIN_SCALE = 1.15; // tune all margins at once (net profit target ~5% of sales)
 const BILLS_PER_DAY = 58;
 const LINES_PER_BILL = 4;
 const totalWeight = catalog.reduce((n, p) => n + p.w, 0);
@@ -257,6 +259,9 @@ catalog.forEach((p, i) => {
   const sellable = p.u.filter((u) => u[2] !== null);
   const baseUnit = sellable.reduce((a, b) => (b[1] < a[1] ? b : a));
   const pricePerBase = baseUnit[2] / baseUnit[1];
+  // Shelf prices include GST, which belongs to the government, not the mart.
+  // The margin is earned on the price WITHOUT tax, so cost = net price x (1 - margin).
+  const netPerBase = pricePerBase / (1 + taxRate[p.tax] / 100);
 
   // expected demand per day in base units
   const mixTotal = sellable.reduce((n, u) => n + u[5], 0);
@@ -268,15 +273,22 @@ catalog.forEach((p, i) => {
     revenuePerLine += (u[5] / mixTotal) * avgQty * u[2];
   });
   const demand = linesPerDay * basePerLine;
-  estRevenue += linesPerDay * revenuePerLine;
-  estCost += linesPerDay * basePerLine * pricePerBase * (1 - p.margin);
+  estRevenue += linesPerDay * revenuePerLine / (1 + taxRate[p.tax] / 100);   // net of tax
+  estCost += linesPerDay * basePerLine * netPerBase * (1 - p.margin * MARGIN_SCALE);
 
   const lead = Math.max(...p.sup.map(([s]) => supLead[supId[s]]));
-  const shortLife = p.life !== null && p.life <= 7;
-  const safety = Math.ceil(demand * (shortLife ? 0.5 : 1.5));
-  const reorder = Math.ceil(demand * (lead + 1)) + safety;
-  const cover = p.life === null ? 12 : Math.max(1, Math.min(12, Math.floor(p.life * 0.4)));
-  const target = reorder + Math.ceil(demand * cover);
+  let safety, reorder, target;
+  if (p.life !== null && p.life <= 7) {
+    // fresh food: keep only what sells before it expires (less waste, a few sell-outs)
+    safety = Math.ceil(demand * 0.3);
+    reorder = Math.ceil(demand * lead) + safety;
+    target = Math.max(reorder + Math.ceil(demand * 0.5), Math.ceil(demand * p.life * 0.75));
+  } else {
+    safety = Math.ceil(demand * 1.5);
+    reorder = Math.ceil(demand * (lead + 1)) + safety;
+    const cover = p.life === null ? 12 : Math.max(1, Math.min(12, Math.floor(p.life * 0.4)));
+    target = reorder + Math.ceil(demand * cover);
+  }
 
   products.push([pid, p.code, p.name, p.brand, categoryId(p.cat), taxId[p.tax], p.base, p.loose ? 1 : 0,
     p.w ? reorder : 5, p.w ? safety : 2, p.w ? target : 20, p.life]);
@@ -301,7 +313,7 @@ catalog.forEach((p, i) => {
     }
   });
   p.sup.forEach(([s, mult]) => {
-    const cost = Math.round(pricePerBase * p.buyFactor * (1 - p.margin) * mult);
+    const cost = Math.round(netPerBase * p.buyFactor * (1 - p.margin * MARGIN_SCALE) * mult);
     supplierProducts.push([supId[s], pid, p.buyUnit, cost, 1]);
   });
 });
@@ -507,4 +519,4 @@ fs.writeFileSync(file, out.join('\n'));
 const month = 30.4;
 console.log(`Wrote database/seed.sql (${products.length} products, ${units.length} units, ${customers.length} customers)`);
 console.log(`Estimate: sales Rs ${Math.round(estRevenue * month / 1000)}k/month, ` +
-  `gross profit Rs ${Math.round((estRevenue - estCost) * month / 1000)}k/month (before promotions and waste)`);
+  `gross profit Rs ${Math.round((estRevenue - estCost) * month / 1000)}k/month (sales net of tax; before promotions and waste)`);
