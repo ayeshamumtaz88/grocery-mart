@@ -75,7 +75,7 @@ copy .env.example .env
 npm run dev
 ```
 
-Open http://localhost:3000. It should say **Database status: connected**.
+Open http://localhost:5050. It should say **Database status: connected**.
 
 ## Team workflow
 

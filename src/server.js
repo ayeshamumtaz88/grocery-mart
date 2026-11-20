@@ -18,7 +18,7 @@ app.get('/api/health', async (req, res) => {
   }
 });
 
-const PORT = Number(process.env.PORT) || 3000;
+const PORT = Number(process.env.PORT) || 5050;
 app.listen(PORT, () => {
   console.log(`Grocery Mart running at http://localhost:${PORT}`);
 });
