@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grocery Mart</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+    .ok { color: green; } .err { color: crimson; }
+  </style>
+</head>
+<body>
+  <h1>Grocery Mart Management System</h1>
+  <p>Database status: <strong id="status">checking…</strong></p>
+  <script>
+    fetch('/api/health')
+      .then(r => r.json())
+      .then(d => {
+        const el = document.getElementById('status');
+        if (d.status === 'ok') {
+          el.textContent = `connected (MySQL ${d.mysql_version}, database "${d.db}")`;
+          el.className = 'ok';
+        } else {
+          el.textContent = 'error: ' + d.message;
+          el.className = 'err';
+        }
+      });
+  </script>
+</body>
+</html>

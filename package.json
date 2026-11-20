@@ -1,0 +1,19 @@
+{
+  "name": "grocery-mart",
+  "version": "0.1.0",
+  "description": "Grocery Mart Management System - CS2134 Database Systems project",
+  "main": "src/server.js",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "mysql2": "^3.24.6"
+  }
+}

@@ -1,0 +1,24 @@
+# Grocery Mart Management System — Phase Plan
+
+CS2134 Database Systems project · 3 members · Full requirements: [srs.docx](srs.docx)
+
+Stack: Node.js + Express (API) · MySQL 8.0 (database) · HTML/CSS/JavaScript (pages)
+
+| # | Phase | What we build | Main SRS sections | Status |
+|---|-------|---------------|-------------------|--------|
+| 1 | Setup | Project folder, Express server, MySQL connection, `.gitignore`, `.env.example`, README, GitHub repo | 2 (environment) | In progress |
+| 2 | Database design | ER diagram, list of tables and keys, normalization to 3NF/BCNF | 2, 4, NFR-01 | Not started |
+| 3 | Database build | `database/schema.sql` (tables, constraints, triggers, views, indexes) + `database/seed.sql` (sample data, 12 months of sales) | 4, 5 | Not started |
+| 4 | Login & Admin | Login with bcrypt, roles (Admin/Manager/Cashier), staff accounts, permissions, activity log, dashboard | 3.1 | Not started |
+| 5 | Products & Pricing | Categories, products, selling units, barcodes, price history, tax classes, promotions | 3.2, 3.8 | Not started |
+| 6 | Inventory & Suppliers | Batches, FEFO, stock movements, counts, write-offs, suppliers, purchase orders, GRN, supplier returns | 3.3, 3.4 | Not started |
+| 7 | Billing POS | Billing screen, barcode scan, checkout transaction with locking, payments, receipts, returns, cashier shifts | 3.5, 3.6, 3.7 | Not started |
+| 8 | Customers / Finance / Alerts | Customers and loyalty points, supplier payments, expenses, cash book, alerts | 3.9, 3.10, 3.11 | Not started |
+| 9 | Reports & Smart features | Sales reports, profit & loss, charts, reorder point, forecast, supplier ranking, expiry markdowns, suspicious-activity alerts | 3.12, 3.13 | Not started |
+| 10 | Testing & Demo | Test all edge cases (EC-01 to EC-13), demo scenarios (6.4), backup/restore, final report | 5, 6 | Not started |
+
+## Rules for the team
+
+- All schema changes go through `database/schema.sql` on GitHub (NFR-09).
+- Never commit `.env` or any password.
+- Data rules live in the database (keys, CHECK, UNIQUE, NOT NULL, foreign keys), not only in JavaScript.
