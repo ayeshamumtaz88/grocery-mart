@@ -7,7 +7,7 @@ Stack: Node.js + Express (API) · MySQL 8.0 (database) · HTML/CSS/JavaScript (p
 | # | Phase | What we build | Main SRS sections | Status |
 |---|-------|---------------|-------------------|--------|
 | 1 | Setup | Project folder, Express server, MySQL connection, `.gitignore`, `.env.example`, README, GitHub repo | 2 (environment) | Done |
-| 2 | Database design | ER diagram, list of tables and keys, normalization to 3NF/BCNF | 2, 4, NFR-01 | Not started |
+| 2 | Database design | ER diagram, list of tables and keys, normalization to 3NF/BCNF — see [database-design.md](database-design.md) and [er-diagram.html](er-diagram.html) | 2, 4, NFR-01 | Done (group to confirm section 8) |
 | 3 | Database build | `database/schema.sql` (tables, constraints, triggers, views, indexes) + `database/seed.sql` (sample data, 12 months of sales) | 4, 5 | Not started |
 | 4 | Login & Admin | Login with bcrypt, roles (Admin/Manager/Cashier), staff accounts, permissions, activity log, dashboard | 3.1 | Not started |
 | 5 | Products & Pricing | Categories, products, selling units, barcodes, price history, tax classes, promotions | 3.2, 3.8 | Not started |

@@ -6,7 +6,8 @@
   "private": true,
   "scripts": {
     "start": "node src/server.js",
-    "dev": "node --watch src/server.js"
+    "dev": "node --watch src/server.js",
+    "er": "node scripts/build-er-page.js"
   },
   "engines": {
     "node": ">=20"

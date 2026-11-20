@@ -4,6 +4,7 @@ CS2134 Database Systems project. A web system for a supermarket: inventory, bill
 
 - Requirements: [docs/srs.docx](docs/srs.docx)
 - Phase plan: [docs/PHASES.md](docs/PHASES.md)
+- Database design: [docs/database-design.md](docs/database-design.md) · ER diagram: open `docs/er-diagram.html` in a browser (rebuild with `npm run er`)
 
 **Stack:** Node.js + Express · MySQL 8.0 · HTML/CSS/JavaScript
 
