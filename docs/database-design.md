@@ -617,6 +617,7 @@ Every table also gets `created_at DATETIME DEFAULT CURRENT_TIMESTAMP` unless it 
 | reorder_level | DECIMAL(14,3) | NOT NULL, ≥ 0 (base units) |
 | safety_stock | DECIMAL(14,3) | NOT NULL, ≥ 0 |
 | target_stock | DECIMAL(14,3) | NOT NULL, ≥ reorder_level |
+| shelf_life_days | INT | NULL = does not expire; CHECK > 0 |
 | shelf_location | VARCHAR(30) | NULL |
 | image_url | VARCHAR(255) | NULL |
 | is_active | BOOLEAN | NOT NULL DEFAULT TRUE |
@@ -766,7 +767,7 @@ Every table also gets `created_at DATETIME DEFAULT CURRENT_TIMESTAMP` unless it 
 | created_by | INT | NOT NULL, FK → users |
 | order_date | DATE | NOT NULL |
 | expected_date | DATE | NOT NULL, CHECK ≥ order_date |
-| status | ENUM('DRAFT','SENT','PARTIAL','RECEIVED','CANCELLED') | NOT NULL |
+| status | ENUM('DRAFT','SENT','PARTIAL','RECEIVED','CLOSED','CANCELLED') | NOT NULL |
 
 **po_lines**
 | Column | Type | Rules |
@@ -1073,10 +1074,22 @@ The rupee value of redeemed points is a `sale_payments` row with method `POINTS`
 
 ---
 
-## 8. Decisions for the group to confirm
+## 8. Decisions confirmed by the group
 
-1. Return period: **7 days**? Non-returnable categories: **frozen, fresh meat**?
-2. Near-expiry window: **7 days**? Markdowns: **4–7 days 15%, 0–3 days 30%**?
-3. Loyalty: **1 point per Rs 100**, **1 point = Rs 1**, points expire after **180 days**?
-4. Refund amount that needs manager approval: **Rs 2,000**?
-5. Instructor approval for MySQL 8.0 instead of Oracle XE (SRS 6.5).
+| # | Decision | Value | Stored in |
+|---|---|---|---|
+| 1 | Return period | **7 days** | `settings.return_days` |
+| 1 | Non-returnable categories | **Frozen, Meat & Poultry** | `categories.is_returnable` |
+| 2 | Near-expiry window | **7 days** | `settings.near_expiry_days` |
+| 2 | Markdowns | **4–7 days left 15%, 0–3 days left 30%** | `markdown_rules` |
+| 3 | Loyalty | **1 point per Rs 100**, **1 point = Rs 1**, expire after **180 days** | `settings` |
+| 4 | Refund approval limit | **Rs 2,000** | `settings.refund_approval_limit` |
+| 5 | Database | **MySQL 8.0** (approved by our instructor; no Oracle) | — |
+
+## 9. Changes made while building Phase 3
+
+- `products.shelf_life_days` (INT, NULL = does not expire): suggests the expiry date when a delivery is received.
+- `purchase_orders.status` gains **CLOSED**: a partly delivered PO that the manager closes because the rest will not come (EC-08).
+- `batch_markdowns.active_flag` (generated): only one PENDING or APPROVED markdown per batch.
+- **Prices include tax** (as on printed Pakistani price tags). `tax_amount = line_total × rate ÷ (100 + rate)`, so the customer never pays above the printed price (BR-15).
+- Extra views: `v_category_paths` (recursive CTE), `v_on_order`, `v_supplier_grn_dues`, `v_stock_check`, `v_daily_sales`, `v_pending_approvals`.

@@ -11,9 +11,10 @@ CS2134 Database Systems project. A web system for a supermarket: inventory, bill
 ## Folder layout
 
 ```
-database/   schema.sql and seed.sql (the database)
-docs/       SRS and phase plan
+database/   schema.sql (tables, triggers, views, procedures) and seed.sql (sample data)
+docs/       SRS, phase plan, database design, ER diagram
 public/     web pages (HTML, CSS, JS)
+scripts/    database tools: reset, seed generator, tests, ER page builder
 src/        Express server code
 ```
 
@@ -42,23 +43,21 @@ cd grocery-mart
 npm install
 ```
 
-### 3. Create the database and a user
+### 3. Create the database user (MySQL root, once)
 
-Open MySQL Workbench (or `mysql -u root -p`) and run, choosing your own password:
+Open MySQL Workbench (or `mysql -u root -p`) and run this, choosing your own password:
 
 ```sql
-CREATE DATABASE grocery_mart CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 CREATE USER 'grocery_app'@'localhost' IDENTIFIED BY 'your_password_here';
-GRANT ALL PRIVILEGES ON grocery_mart.* TO 'grocery_app'@'localhost';
-FLUSH PRIVILEGES;
 ```
 
-From Phase 3 onwards, also load the tables and sample data:
+Then, from the project folder, run the root setup file. It grants access and allows triggers:
 
 ```
-mysql -u grocery_app -p grocery_mart < database/schema.sql
-mysql -u grocery_app -p grocery_mart < database/seed.sql
+mysql -u root -p -e "source database/root-setup.sql"
 ```
+
+It should print **Root setup done**.
 
 ### 4. Create your `.env` file
 
@@ -70,13 +69,47 @@ copy .env.example .env
 
 **Never commit `.env`.** It is already in `.gitignore`.
 
-### 5. Run the app
+### 5. Build the database
+
+```
+npm run db:reset
+```
+
+This creates `grocery_mart`, loads all tables, then simulates **12 months of trading**. It takes about 10–15 minutes. For a quick 30-day version, run `npm run db:reset -- --days=30`.
+
+Check everything works:
+
+```
+npm test
+```
+
+All tests should pass. They run on a separate `grocery_mart_test` database, so your data is safe.
+
+### 6. Run the app
 
 ```
 npm run dev
 ```
 
 Open http://localhost:5050. It should say **Database status: connected**.
+
+### Demo accounts (local only)
+
+| Username | Password | Role |
+|---|---|---|
+| admin | Admin@123 | Admin |
+| manager | Manager@123 | Manager |
+| cashier1, cashier2, cashier3 | Cashier@123 | Cashier |
+
+## Database commands
+
+| Command | What it does |
+|---|---|
+| `npm run db:reset` | Rebuild the database with 12 months of history |
+| `npm run db:reset -- --days=30` | Faster rebuild with 30 days |
+| `npm test` | Check all business rules on a test copy |
+| `npm run db:seed:build` | Regenerate `seed.sql` after editing `scripts/generate-seed.js` |
+| `npm run er` | Rebuild the ER diagram page after editing the design doc |
 
 ## Team workflow
 
