@@ -117,7 +117,9 @@ router.get('/shift/:id/report', can('pos.sell'), async (req, res) => {
 // ---------- product search for the counter (FR-POS-01) ----------
 router.get('/search', can('pos.sell'), async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().slice(0, 60) : '';
-  if (q.length < 2) return res.json([]);
+  if (!q) return res.json([]);
+  // One letter: names starting with it, e.g. "e" -> Eggs. Two or more letters: anywhere in the name.
+  const like = q.length === 1 ? `${q}%` : `%${q}%`;
   const [rows] = await pool.query(
     `SELECT cp.product_unit_id AS unitId, cp.product_id AS productId, cp.code, cp.product_name AS name, cp.unit_name AS unitName,
             cp.price, cp.is_loose AS isLoose, cp.barcode, cp.internal_code AS internalCode,
@@ -127,7 +129,7 @@ router.get('/search', can('pos.sell'), async (req, res) => {
      JOIN v_product_stock s ON s.product_id = cp.product_id
      WHERE cp.product_name LIKE ? OR cp.code = ? OR cp.barcode = ? OR cp.internal_code = ?
      ORDER BY cp.product_name LIKE ? DESC, cp.product_name, cp.conversion_factor
-     LIMIT 24`, [`%${q}%`, q.toUpperCase(), q, q.toUpperCase(), `${q}%`]);
+     LIMIT 24`, [like, q.toUpperCase(), q, q.toUpperCase(), `${q}%`]);
   res.json(rows.map((r) => ({ ...r, isLoose: !!r.isLoose })));
 });
 

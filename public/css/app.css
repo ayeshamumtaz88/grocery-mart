@@ -551,6 +551,7 @@ kbd { font: 600 11px/1 var(--mono); padding: 3px 6px; border-radius: 5px; backgr
 .results { position: absolute; left: 16px; right: 16px; top: 74px; z-index: 40; max-height: 360px; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--shadow-lg); padding: 6px; }
 .result { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: none; text-align: left; cursor: pointer; }
 .result[aria-selected="true"], .result:hover { background: var(--brand-soft); }
+.result mark.hit { background: none; color: var(--brand); font-weight: 700; padding: 0; }
 .cart { min-height: 360px; }
 .cart .table td { padding: 10px 14px; }
 .cart tr.sel td { background: var(--brand-soft); }

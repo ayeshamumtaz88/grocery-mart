@@ -17,6 +17,8 @@
   let sel = -1;             // selected cart line
   let results = [];
   let resultSel = 0;
+  let suggestTimer = null;  // live suggestions while typing
+  let suggestSeq = 0;       // ignore answers to older keystrokes
   let quoteTimer;
 
   async function start() {
@@ -238,18 +240,43 @@
     $('#scan').focus();
   }
 
-  function showResults(list, qty) {
+  // Live suggestions: from the first letter typed, show matching products (e -> Eggs ...).
+  // Pure digits are left alone, so a barcode scanner (digits + Enter) is never slowed down.
+  function suggest() {
+    clearTimeout(suggestTimer);
+    const value = $('#scan').value;
+    const m = value.trim().match(/^(?:(\d+(?:\.\d+)?)\s*\*\s*)?(.*)$/);
+    const text = m[2].trim();
+    if (!text || /^\d+$/.test(text)) { hideResults(); return; }
+    const seq = ++suggestSeq;
+    suggestTimer = setTimeout(async () => {
+      let list;
+      try { list = await api(`/pos/search?q=${encodeURIComponent(text)}`); } catch { return; }
+      if (seq !== suggestSeq || $('#scan').value !== value) return; // user kept typing or already pressed Enter
+      if (!list.length) { hideResults(); return; }
+      showResults(list, m[1] ? Number(m[1]) : null, text);
+    }, 120);
+  }
+
+  // the typed letters are shown in bold inside each name
+  function highlight(name, q) {
+    const i = q ? name.toLowerCase().indexOf(q.toLowerCase()) : -1;
+    if (i < 0) return html`${name}`;
+    return html`${name.slice(0, i)}<mark class="hit">${name.slice(i, i + q.length)}</mark>${name.slice(i + q.length)}`;
+  }
+
+  function showResults(list, qty, q = '') {
     results = list.map((r) => ({ ...r, qty }));
     resultSel = 0;
     const box = $('#results');
     box.innerHTML = results.map((r, i) => html`<button class="result" role="option" data-r="${i}" aria-selected="${String(i === 0)}">
-      <span><span class="cell-main">${r.name}</span> <span class="cell-sub">· ${r.unitName}${r.barcode ? '' : r.internalCode ? ` · code ${r.internalCode}` : ''}</span></span>
+      <span><span class="cell-main">${raw(highlight(r.name, q))}</span> <span class="cell-sub">· ${r.unitName}${r.barcode ? '' : r.internalCode ? ` · code ${r.internalCode}` : ''}</span></span>
       <span class="cell-sub">${fmt.qty(r.stock, r.baseUnit)} left</span><strong class="tabular">${fmt.money2(r.price)}</strong></button>`).join('');
     box.hidden = false;
     $$('[data-r]', box).forEach((b) => b.addEventListener('mousedown', (e) => { e.preventDefault(); pickResult(Number(b.dataset.r)); }));
   }
-  function hideResults() { const b = $('#results'); if (b) b.hidden = true; results = []; }
-  function pickResult(i) { const r = results[i]; hideResults(); addItem(r, r.qty); }
+  function hideResults() { clearTimeout(suggestTimer); suggestSeq++; const b = $('#results'); if (b) b.hidden = true; results = []; }
+  function pickResult(i) { const r = results[i]; $('#scan').value = ''; hideResults(); addItem(r, r.qty); }
 
   // ---------------- payment (FR-PAY-01..03) ----------------
   async function pay() {
@@ -472,6 +499,7 @@
       }
       if (e.key === 'Enter') { e.preventDefault(); onScan(scan.value); }
     });
+    scan.addEventListener('input', suggest);
     scan.addEventListener('blur', () => setTimeout(hideResults, 150));
     $('#cart').addEventListener('click', (e) => {
       const tr = e.target.closest('tr[data-i]');
