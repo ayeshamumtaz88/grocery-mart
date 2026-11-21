@@ -31,6 +31,7 @@
           <a class="btn" href="/suppliers.html">${raw(icon('chevronLeft'))}All suppliers</a>
           <button class="btn" id="edit">${raw(icon('edit'))}Edit</button>
           <button class="btn" id="return">Return stock</button>
+          ${raw(GM.layout.can('supplier_payments.manage') && s.balance > 0 ? html`<button class="btn" id="paybtn">${raw(icon('cash'))}Record payment</button>` : '')}
           <a class="btn btn-primary" href="/purchase-order.html?new=1&supplier=${s.id}">${raw(icon('plus'))}New order</a>
         </div>
       </div>
@@ -50,6 +51,9 @@
     $('#tabs').addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t) { tab = t.dataset.tab; showTab(); } });
     $('#edit').addEventListener('click', edit);
     $('#return').addEventListener('click', returnStock);
+    if ($('#paybtn')) $('#paybtn').addEventListener('click', async () => {
+      if (await GM.recordSupplierPayment([{ id: s.id, name: s.name, balance: s.balance, overdue: s.overdue }], s.id)) load();
+    });
     showTab();
   }
 

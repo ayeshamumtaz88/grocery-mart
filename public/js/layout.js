@@ -8,10 +8,12 @@ GM.layout = (() => {
   const NAV = [
     { label: 'Overview', items: [
       { href: '/dashboard.html', text: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
+      { href: '/alerts.html', text: 'Alerts', icon: 'alert', perm: 'alerts.view', badge: 'alerts' },
     ] },
     { label: 'Sales', items: [
       { href: '/pos.html', text: 'Billing', icon: 'scan', perm: 'pos.sell' },
       { href: '/bills.html', text: 'Bills & returns', icon: 'receipt', perm: 'pos.sell', also: ['/receipt.html'] },
+      { href: '/customers.html', text: 'Customers', icon: 'users', perm: 'customers.manage', also: ['/customer.html'] },
     ] },
     { label: 'Catalog', items: [
       { href: '/products.html', text: 'Products', icon: 'box', perm: 'products.view', also: ['/product.html'] },
@@ -25,6 +27,9 @@ GM.layout = (() => {
     { label: 'Purchasing', items: [
       { href: '/suppliers.html', text: 'Suppliers', icon: 'truck', perm: 'suppliers.manage', also: ['/supplier.html'] },
       { href: '/purchase-orders.html', text: 'Purchase orders', icon: 'receipt', perm: 'purchasing.manage', also: ['/purchase-order.html'] },
+    ] },
+    { label: 'Finance', items: [
+      { href: '/finance.html', text: 'Cash book & expenses', icon: 'cash', perm: 'finance.view' },
     ] },
     { label: 'Administration', items: [
       { href: '/staff.html', text: 'Staff', icon: 'users', perm: 'users.manage' },
@@ -47,7 +52,7 @@ GM.layout = (() => {
       if (!items.length) return '';
       return html`<div class="nav-group"><div class="nav-label">${g.label}</div>${raw(items.map((i) => html`
         <a class="nav-link" href="${i.href}" ${raw(location.pathname === i.href || (i.also || []).includes(location.pathname) ? 'aria-current="page"' : '')}>
-          ${raw(icon(i.icon))}<span>${i.text}</span></a>`).join(''))}</div>`;
+          ${raw(icon(i.icon))}<span>${i.text}</span>${raw(i.badge ? `<span class="nav-badge" data-badge="${i.badge}" hidden></span>` : '')}</a>`).join(''))}</div>`;
     }).join('');
 
     app.innerHTML = html`
@@ -100,6 +105,12 @@ GM.layout = (() => {
     addEventListener('scroll', () => $('.topbar').classList.toggle('scrolled', scrollY > 4), { passive: true });
 
     $('#user-menu-btn').addEventListener('click', openUserMenu);
+
+    // red badge with the number of alerts that need someone (out of stock, expired, overdue, to review)
+    const badge = $('[data-badge="alerts"]');
+    if (badge) {
+      api('/alerts/count').then((c) => { if (c.total > 0) { badge.textContent = c.total > 99 ? '99+' : c.total; badge.hidden = false; } }).catch(() => {});
+    }
 
     if (new URLSearchParams(location.search).get('denied')) {
       toast('Your role cannot open that page.', 'bad');
