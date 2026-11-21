@@ -496,6 +496,9 @@ INSERT INTO stock_movements (batch_id, movement_type, quantity, reason_code_id, 
 VALUES (@ab, 'ADJUSTMENT', -2, 5, 'Shelf correction', 4, NOW() - INTERVAL 3 HOUR);
 COMMIT;
 
+-- A manager has already reviewed flags older than two weeks; recent ones wait for review
+UPDATE alerts SET status = 'REVIEWED', reviewed_by = 2 WHERE status = 'OPEN' AND created_at < CURDATE() - INTERVAL 14 DAY;
+
 SET @app_user_id = NULL;
 
 -- =====================================================================

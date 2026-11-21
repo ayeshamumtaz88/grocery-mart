@@ -612,3 +612,25 @@ kbd { font: 600 11px/1 var(--mono); padding: 3px 6px; border-radius: 5px; backgr
 }
 
 .cart td.num { white-space: nowrap; }
+
+
+/* chart: second series, negative bars, zero line */
+:root { --chart-2: #6d4fd8; }
+:root[data-theme="dark"] { --chart-2: #a993ff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --chart-2: #a993ff; } }
+.chart .line-mark { fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.chart .line-dot { fill: var(--chart-2); stroke: var(--surface); stroke-width: 2; }
+.chart .bar-mark.neg { fill: var(--bad); }
+.chart .grid-line.zero { stroke: var(--border-strong); }
+
+/* statement (profit & loss) */
+.statement { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.statement td { padding: 9px 20px; border-top: 1px solid var(--border); }
+.statement td:last-child, .statement td.n { text-align: right; white-space: nowrap; }
+.statement tr.sub td { color: var(--text-2); padding-left: 36px; }
+.statement tr.total td { font-weight: 700; background: var(--surface-2); }
+.statement tr.grand td { font-weight: 800; font-size: 16px; border-top: 2px solid var(--text); }
+.period-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+.hbar { display: grid; grid-template-columns: minmax(120px, 1.2fr) 3fr auto; gap: 10px; align-items: center; padding: 7px 20px; }
+.hbar .track { height: 10px; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+.hbar .track span { display: block; height: 100%; background: var(--chart-1); border-radius: 999px; }

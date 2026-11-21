@@ -104,11 +104,11 @@ INSERT INTO role_permissions (role_id, permission_id) VALUES
   (2, 28);
 
 INSERT INTO users (user_id, username, password_hash, full_name, role_id) VALUES
-  (1, 'admin', '$2b$10$hPZSYtWk7BDkeY63jk/C9uFBNWX.Ih4rE0sCDU0vMyjkQ4cYoAfM2', 'Store Admin', 1),
-  (2, 'manager', '$2b$10$2Rrv0Losv21WXnR9k8barescZI6NYKH6aw5XcJsA2nPVtHjx06ToO', 'Usman Tariq', 2),
-  (3, 'cashier1', '$2b$10$ZfpD7rxtj2vDGZUsMIM5eOfxatBxNPn71Hc/QTQrk.0PLugaGMZA2', 'Sana Iqbal', 3),
-  (4, 'cashier2', '$2b$10$g32cLr9Fe531oE/d.GUu5u.lOncXUxcMBhD7LmMBUdAdS9g3EhuoW', 'Bilal Ahmed', 3),
-  (5, 'cashier3', '$2b$10$tM0lAA7yQCvCkcaObpKkM.a74nxPVguhryu9wmyQdVpKK/tvJpXwe', 'Hira Khan', 3);
+  (1, 'admin', '$2b$10$5maG2emkzp3.XIPBBVs29OSrXGHoOSxjFIIc4uqCuhMFgvnSPWk7e', 'Store Admin', 1),
+  (2, 'manager', '$2b$10$Z8VDb58.WBlU2wQxejmnKeL1etbFEkWckfmuITb0nfrCd7qZhcu7O', 'Usman Tariq', 2),
+  (3, 'cashier1', '$2b$10$o/HfnY6zMSJxkblUsS9aKuKf6FmbifmnCqM7pzaH.3kZVHlv/433i', 'Sana Iqbal', 3),
+  (4, 'cashier2', '$2b$10$k8XcpyF5qvL5yFpM1lyajeXXZicX5QYhyuTjSmK74.e.SX5WoF...', 'Bilal Ahmed', 3),
+  (5, 'cashier3', '$2b$10$Ha5hkXfvhW5lCFAzoDUp7.WBG5lsKlVR2cGPpERj2/AXE58z309yK', 'Hira Khan', 3);
 
 INSERT INTO counters (counter_id, name) VALUES
   (1, 'Counter 1'),
@@ -1235,6 +1235,9 @@ UPDATE batches SET qty_remaining = qty_remaining - 2 WHERE batch_id = @ab;
 INSERT INTO stock_movements (batch_id, movement_type, quantity, reason_code_id, note, user_id, created_at)
 VALUES (@ab, 'ADJUSTMENT', -2, 5, 'Shelf correction', 4, NOW() - INTERVAL 3 HOUR);
 COMMIT;
+
+-- A manager has already reviewed flags older than two weeks; recent ones wait for review
+UPDATE alerts SET status = 'REVIEWED', reviewed_by = 2 WHERE status = 'OPEN' AND created_at < CURDATE() - INTERVAL 14 DAY;
 
 SET @app_user_id = NULL;
 

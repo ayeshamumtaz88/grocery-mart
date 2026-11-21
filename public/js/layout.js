@@ -31,6 +31,10 @@ GM.layout = (() => {
     { label: 'Finance', items: [
       { href: '/finance.html', text: 'Cash book & expenses', icon: 'cash', perm: 'finance.view' },
     ] },
+    { label: 'Insights', items: [
+      { href: '/reports.html', text: 'Reports', icon: 'trend', perm: 'reports.view' },
+      { href: '/smart.html', text: 'Smart insights', icon: 'sparkles', perm: 'reports.view' },
+    ] },
     { label: 'Administration', items: [
       { href: '/staff.html', text: 'Staff', icon: 'users', perm: 'users.manage' },
       { href: '/roles.html', text: 'Roles & permissions', icon: 'shield', perm: 'permissions.manage' },

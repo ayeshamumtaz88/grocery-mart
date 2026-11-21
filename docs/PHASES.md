@@ -14,7 +14,7 @@ Stack: Node.js + Express (API) · MySQL 8.0 (database) · HTML/CSS/JavaScript (p
 | 6 | Inventory & Suppliers | Batches, FEFO, stock movements, counts, write-offs, suppliers, purchase orders, GRN, supplier returns | 3.3, 3.4 | Done |
 | 7 | Billing POS | Billing screen, barcode scan, checkout transaction with locking, payments, receipts, returns, cashier shifts | 3.5, 3.6, 3.7 | Done |
 | 8 | Customers / Finance / Alerts | Customers and loyalty points, supplier payments, expenses, cash book, alerts | 3.9, 3.10, 3.11 | Done |
-| 9 | Reports & Smart features | Sales reports, profit & loss, charts, reorder point, forecast, supplier ranking, expiry markdowns, suspicious-activity alerts | 3.12, 3.13 | Not started |
+| 9 | Reports & Smart features | Sales reports, profit & loss, charts, reorder point, forecast, supplier ranking, expiry markdowns, suspicious-activity alerts | 3.12, 3.13 | Done |
 | 10 | Testing & Demo | Test all edge cases (EC-01 to EC-13), demo scenarios (6.4), backup/restore, final report | 5, 6 | Not started |
 
 ## Rules for the team

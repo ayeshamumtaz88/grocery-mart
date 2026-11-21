@@ -215,51 +215,77 @@ const GM = (() => {
   const confirm = (title, message, { confirmText = 'Confirm', danger = false } = {}) =>
     modal({ title, body: html`<p>${message}</p>`, submitText: confirmText, danger });
 
-  // ---------- bar chart (single series; hover tooltip; today shown lighter) ----------
-  function barChart(el, data, { height = 240, format = fmt.money, label = 'Sales', sub } = {}) {
+  // ---------- bar chart ----------
+  // One bar series (hover tooltip; "muted" bars drawn lighter; negative values go below zero)
+  // plus an optional line series drawn on top (e.g. forecast). With a line a legend is shown.
+  //   barChart(el, [{label, short, value, muted}], { line: { label, values: [..] }, axis: 'money' | 'number' })
+  function barChart(el, data, { height = 240, format = fmt.money, label = 'Sales', sub, line = null, axis = 'money', barLabel } = {}) {
     const w = Math.max(320, el.clientWidth || 600);
-    const pad = { t: 12, r: 8, b: 26, l: 56 };
+    const pad = { t: line ? 30 : 12, r: 8, b: 26, l: 56 };
     const innerW = w - pad.l - pad.r;
     const innerH = height - pad.t - pad.b;
-    const max = Math.max(1, ...data.map((d) => d.value));
-    const step = niceStep(max / 4);
+    const lineVals = line ? line.values.filter((v) => v !== null && v !== undefined) : [];
+    const max = Math.max(1, ...data.map((d) => d.value), ...lineVals);
+    const minRaw = Math.min(0, ...data.map((d) => d.value));
+    const step = niceStep((max - minRaw) / 4);
     const top = Math.ceil(max / step) * step;
-    const y = (v) => pad.t + innerH - (v / top) * innerH;
+    const bottom = minRaw < 0 ? Math.floor(minRaw / step) * step : 0;
+    const y = (v) => pad.t + innerH - ((v - bottom) / (top - bottom)) * innerH;
     const slot = innerW / data.length;
     const bw = Math.min(36, slot * 0.62);
-    let svg = `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="${esc(label)} bar chart">`;
-    for (let v = 0; v <= top + 1e-9; v += step) {
-      svg += `<line class="grid-line" x1="${pad.l}" x2="${w - pad.r}" y1="${y(v)}" y2="${y(v)}"/>`;
-      svg += `<text class="axis-label" x="${pad.l - 10}" y="${y(v) + 4}" text-anchor="end">${esc(fmt.compactMoney(v).replace('Rs ', ''))}</text>`;
+    const tick = (v) => (axis === 'money' ? fmt.compactMoney(v).replace('Rs ', '') : fmt.num(Math.round(v * 10) / 10));
+    const name = barLabel || label;
+    let svg = `<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="${esc(label)} chart">`;
+    for (let v = bottom; v <= top + 1e-9; v += step) {
+      svg += `<line class="grid-line${Math.abs(v) < 1e-9 && bottom < 0 ? ' zero' : ''}" x1="${pad.l}" x2="${w - pad.r}" y1="${y(v)}" y2="${y(v)}"/>`;
+      svg += `<text class="axis-label" x="${pad.l - 10}" y="${y(v) + 4}" text-anchor="end">${esc(tick(v))}</text>`;
     }
     data.forEach((d, i) => {
       const x = pad.l + slot * i + (slot - bw) / 2;
-      const h = Math.max(0, y(0) - y(d.value));
+      const y0 = y(0);
+      const y1 = y(d.value);
+      const h = Math.abs(y0 - y1);
       const r = Math.min(4, h / 2, bw / 2);
-      if (h > 0) {
-        // rounded top, square bottom on the baseline
-        svg += `<path class="bar-mark${d.muted ? ' today' : ''}" data-i="${i}" d="M${x},${y(0)} V${y(d.value) + r} Q${x},${y(d.value)} ${x + r},${y(d.value)} H${x + bw - r} Q${x + bw},${y(d.value)} ${x + bw},${y(d.value) + r} V${y(0)} Z"/>`;
+      if (h > 0.5) {
+        // rounded data end, square end on the zero line
+        svg += d.value >= 0
+          ? `<path class="bar-mark${d.muted ? ' today' : ''}" data-i="${i}" d="M${x},${y0} V${y1 + r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 + r} V${y0} Z"/>`
+          : `<path class="bar-mark neg${d.muted ? ' today' : ''}" data-i="${i}" d="M${x},${y0} V${y1 - r} Q${x},${y1} ${x + r},${y1} H${x + bw - r} Q${x + bw},${y1} ${x + bw},${y1 - r} V${y0} Z"/>`;
       }
       const every = slot < 30 ? 3 : slot < 48 ? 2 : 1;   // thin out labels when bars are narrow
       if ((data.length - 1 - i) % every === 0) {
         svg += `<text class="axis-label" x="${x + bw / 2}" y="${height - 6}" text-anchor="middle">${esc(d.short || d.label)}</text>`;
       }
-      svg += `<rect class="hit" data-i="${i}" x="${pad.l + slot * i}" y="${pad.t}" width="${slot}" height="${innerH}"/>`;
     });
+    if (line) {
+      const pts = line.values.map((v, i) => (v === null || v === undefined ? null : [pad.l + slot * i + slot / 2, y(v)]));
+      let dpath = '';
+      pts.forEach((p, i) => { if (p) dpath += `${dpath && pts[i - 1] ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)} `; });
+      svg += `<path class="line-mark" d="${dpath}"/>`;
+      pts.forEach((p, i) => { if (p) svg += `<circle class="line-dot" data-i="${i}" cx="${p[0]}" cy="${p[1]}" r="3"/>`; });
+      // legend, so identity is never shown by colour alone
+      const gap = 40 + name.length * 6.5;
+      svg += `<g transform="translate(${pad.l},12)"><rect class="bar-mark" x="0" y="-8" width="12" height="10" rx="2"/><text class="axis-label" x="18" y="1">${esc(name)}</text>`
+        + `<line class="line-mark" x1="${gap}" x2="${gap + 18}" y1="-3" y2="-3"/><text class="axis-label" x="${gap + 24}" y="1">${esc(line.label)}</text></g>`;
+    }
+    data.forEach((d, i) => { svg += `<rect class="hit" data-i="${i}" x="${pad.l + slot * i}" y="${pad.t}" width="${slot}" height="${innerH}"/>`; });
     svg += '</svg>';
     el.classList.add('chart');
     el.innerHTML = svg + '<div class="tooltip" hidden></div>';
     const tip = $('.tooltip', el);
-    const marks = $$('.bar-mark', el);
+    const marks = $$('.bar-mark[data-i]', el);
     $$('.hit', el).forEach((hit) => {
       const i = Number(hit.dataset.i);
       const show = () => {
         const d = data[i];
         marks.forEach((m) => m.classList.toggle('dim', Number(m.dataset.i) !== i));
-        tip.innerHTML = html`<div class="t-title">${d.label}</div><div class="t-row"><span>${label}</span><strong>${format(d.value)}</strong></div>${raw(sub ? html`<div class="t-row"><span>${sub.label}</span><strong>${sub.format(d)}</strong></div>` : '')}`;
+        const lv = line ? line.values[i] : null;
+        tip.innerHTML = html`<div class="t-title">${d.label}</div><div class="t-row"><span>${name}</span><strong>${format(d.value)}</strong></div>`
+          + (line && lv !== null && lv !== undefined ? html`<div class="t-row"><span>${line.label}</span><strong>${(line.format || format)(lv)}</strong></div>` : '')
+          + (sub ? html`<div class="t-row"><span>${sub.label}</span><strong>${sub.format(d)}</strong></div>` : '');
         const scale = el.clientWidth / w;
         tip.style.left = `${(pad.l + slot * i + slot / 2) * scale}px`;
-        tip.style.top = `${Math.min(y(d.value), y(0) - 20) * scale}px`;
+        tip.style.top = `${Math.min(y(Math.max(d.value, 0, lv || 0)), y(0) - 20) * scale}px`;
         tip.hidden = false;
       };
       hit.addEventListener('mouseenter', show);
@@ -271,6 +297,24 @@ const GM = (() => {
     const p = 10 ** Math.floor(Math.log10(Math.max(raw, 1)));
     const n = raw / p;
     return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10) * p;
+  }
+
+  // ---------- CSV export (opens in Excel) ----------
+  // csv('sales.csv', rows, [['Product', (r) => r.name], ['Revenue', (r) => r.revenue]])
+  function csv(filename, rows, columns) {
+    const cell = (v) => {
+      const s = v === null || v === undefined ? '' : String(v);
+      // quote cells with commas, quotes or line breaks; stop Excel running "=..." as a formula
+      const safe = /^[=+\-@]/.test(s) ? `'${s}` : s;
+      return /[",\r\n]/.test(safe) || safe !== s ? `"${safe.replace(/"/g, '""')}"` : safe;
+    };
+    const text = [columns.map((c) => cell(c[0])).join(','), ...rows.map((r) => columns.map((c) => cell(c[1](r))).join(','))].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv;charset=utf-8' })); // BOM so Excel reads UTF-8
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
   }
 
   // ---------- theme ----------
@@ -293,5 +337,5 @@ const GM = (() => {
   }
   applyTheme();
 
-  return { icon, esc, html, raw, $, $$, api, fmt, delta, toast, modal, confirm, barChart, isDark, toggleTheme, store };
+  return { icon, esc, html, raw, $, $$, api, fmt, delta, toast, modal, confirm, barChart, csv, isDark, toggleTheme, store };
 })();
