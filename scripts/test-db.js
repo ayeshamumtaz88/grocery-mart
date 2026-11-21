@@ -240,6 +240,73 @@ async function checkout(shift, lines, payments = [{ method: 'CASH' }], { custome
     return 'shortage of Rs 150 recorded and alerted';
   });
 
+  await test('EC-06', 'Price changed while a bill is open -> today keeps the old price, new price from tomorrow', async () => {
+    const unit = await unitId('P001', 'Pack 1 L');
+    const lines = [{ product_unit_id: unit, quantity: 2 }];
+    const old = await one('SELECT price FROM unit_prices WHERE product_unit_id = ? AND start_date <= CURDATE() AND (end_date IS NULL OR end_date >= CURDATE())', [unit]);
+    const [q] = await conn.query('CALL sp_quote_cart(?)', [JSON.stringify(lines)]);      // item is on the screen
+    await conn.query('CALL sp_set_price(?, ?, CURDATE() + INTERVAL 1 DAY, 1)', [unit, old.price - 5]);  // manager changes price
+    const sale = await checkout(shift1, lines);                                             // bill is completed
+    const line = await one('SELECT unit_price FROM sale_lines WHERE sale_id = ?', [sale.sale_id]);
+    const next = await one('SELECT price FROM unit_prices WHERE product_unit_id = ? AND start_date = CURDATE() + INTERVAL 1 DAY', [unit]);
+    expect(line.unit_price === old.price && q[0][0].unitPrice === old.price, `bill used ${line.unit_price}, old ${old.price}`);
+    return `bill charged Rs ${line.unit_price} (quoted the same); Rs ${next.price} starts tomorrow`;
+  });
+
+  await test('EC-07', 'Return after a price change refunds the price that was paid', async () => {
+    const unit = await unitId('P042', 'Pack');
+    const sale = await checkout(shift1, [{ product_unit_id: unit, quantity: 1 }]);
+    const line = await one('SELECT sale_line_id, line_total FROM sale_lines WHERE sale_id = ?', [sale.sale_id]);
+    const old = await one('SELECT price FROM unit_prices WHERE product_unit_id = ? AND end_date IS NULL', [unit]);
+    await conn.query('CALL sp_set_price(?, ?, CURDATE() + INTERVAL 1 DAY, 1)', [unit, old.price - 10]);
+    await conn.query('CALL sp_process_return(?, ?, 3, ?, ?, ?, NULL, NULL, NULL, @r)',
+      [sale.sale_id, shift1, 'Test', JSON.stringify([{ sale_line_id: line.sale_line_id, quantity: 1 }]), 'CASH']);
+    const refund = await one('SELECT amount FROM refunds ORDER BY refund_id DESC LIMIT 1');
+    expect(refund.amount === line.line_total, `refund ${refund.amount} vs paid ${line.line_total}`);
+    return `paid Rs ${line.line_total}, new price Rs ${old.price - 10}, refund Rs ${refund.amount}`;
+  });
+
+  await test('NFR-06', 'Price changes are written to the audit log with the user', async () => {
+    const unit = await unitId('P001', 'Pack 1 L');
+    const [rows] = await conn.query(
+      `SELECT action, user_id FROM audit_log WHERE table_name = 'unit_prices'
+       AND record_id IN (SELECT price_id FROM unit_prices WHERE product_unit_id = ?) ORDER BY audit_id DESC LIMIT 2`, [unit]);
+    expect(rows.length === 2 && rows.some((r) => r.action === 'INSERT') && rows.some((r) => r.action === 'UPDATE') && rows.every((r) => r.user_id === 1),
+      JSON.stringify(rows));
+    return 'old price closed (UPDATE) and new price added (INSERT), both by user 1';
+  });
+
+  await test('EC-13', 'Partial supplier payment lowers the balance; the rest stays owed', async () => {
+    const s = await one('SELECT supplier_id, balance FROM v_supplier_balance WHERE balance > 1000 ORDER BY balance DESC LIMIT 1');
+    const part = Math.round(s.balance / 3);
+    await conn.query("INSERT INTO supplier_payments (supplier_id, amount, method_code, paid_by, paid_at) VALUES (?, ?, 'CASH', 1, NOW())", [s.supplier_id, part]);
+    const after = await one('SELECT balance FROM v_supplier_balance WHERE supplier_id = ?', [s.supplier_id]);
+    const dues = await one('SELECT ROUND(SUM(unpaid_amount), 2) AS unpaid FROM v_supplier_grn_dues WHERE supplier_id = ?', [s.supplier_id]);
+    expect(Math.abs(after.balance - (s.balance - part)) < 0.011 && Math.abs(dues.unpaid - after.balance) < 0.011,
+      JSON.stringify({ before: s.balance, part, after: after.balance, dues: dues.unpaid }));
+    return `owed Rs ${s.balance}, paid Rs ${part}, still owed Rs ${after.balance} (open deliveries add up to the same)`;
+  });
+
+  await test('BR-13', 'Supplier balance = deliveries - returns - payments, for every supplier', async () => {
+    const [rows] = await conn.query(`
+      SELECT s.supplier_id, b.balance,
+        ROUND((SELECT COALESCE(SUM(gl.qty_accepted * gl.unit_cost), 0) FROM grn_lines gl JOIN grns g ON g.grn_id = gl.grn_id
+               JOIN purchase_orders po ON po.po_id = g.po_id WHERE po.supplier_id = s.supplier_id)
+            - (SELECT COALESCE(SUM(l.credit_amount), 0) FROM supplier_returns r JOIN supplier_return_lines l
+               ON l.supplier_return_id = r.supplier_return_id WHERE r.supplier_id = s.supplier_id)
+            - (SELECT COALESCE(SUM(amount), 0) FROM supplier_payments p WHERE p.supplier_id = s.supplier_id), 2) AS raw
+      FROM suppliers s JOIN v_supplier_balance b ON b.supplier_id = s.supplier_id`);
+    const bad = rows.filter((r) => Math.abs(r.balance - r.raw) > 0.011);
+    expect(bad.length === 0, JSON.stringify(bad));
+    return `${rows.length} suppliers checked`;
+  });
+
+  await test('BR-11', 'Staff and products with history cannot be deleted (only deactivated)', async () => {
+    const a = await expectError(conn.query('DELETE FROM users WHERE user_id = 3'), /foreign key/i);
+    await expectError(conn.query("DELETE FROM products WHERE code = 'P001'"), /foreign key/i);
+    return a;
+  });
+
   await test('FR-INV-03', 'Every batch quantity equals the sum of its stock movements', async () => {
     const bad = await one('SELECT COUNT(*) AS n FROM v_stock_check');
     const batches = await one('SELECT COUNT(*) AS n FROM batches');

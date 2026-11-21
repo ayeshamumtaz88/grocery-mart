@@ -79,7 +79,7 @@ async function reloadProcedures(db) {
   await runSql(`stored procedures -> ${db}`, part4, db);
 }
 
-module.exports = { reset, reloadProcedures };
+module.exports = { reset, reloadProcedures, findMysql, runSql };
 
 if (require.main === module) {
   const db = arg('db') || process.env.DB_NAME || 'grocery_mart';

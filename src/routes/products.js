@@ -311,7 +311,9 @@ router.post('/units/:id/prices', can('prices.edit'), async (req, res) => {
   const price = num(req.body.price, 'Price', { min: 0.01 });
   const startDate = check.date(req.body.startDate, 'Start date', { optional: false });
   const [[today]] = await pool.query("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS d");
-  if (startDate < today.d) throw new HttpError(400, 'A new price cannot start in the past; old bills keep their prices (BR-05).');
+  // EC-06: prices are per date, so a new price starts tomorrow at the earliest. A bill that is open
+  // now (and every other bill today) keeps today's price; bills from tomorrow use the new one.
+  if (startDate <= today.d) throw new HttpError(400, 'A new price starts tomorrow at the earliest, so bills already open today keep their price (EC-06).');
   await pool.withUser(req.user.id, (conn) => conn.query('CALL sp_set_price(?, ?, ?, ?)', [id, price, startDate, req.user.id]));
   res.status(201).json({ ok: true });
 });

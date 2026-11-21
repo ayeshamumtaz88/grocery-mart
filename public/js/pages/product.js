@@ -12,6 +12,7 @@
   const [cats, taxes] = await Promise.all([api('/categories'), api('/tax-classes')]);
 
   const BASE = { g: 'grams (g)', ml: 'millilitres (ml)', pc: 'pieces (pc)' };
+  const tomorrow = () => { const d = new Date(); d.setDate(d.getDate() + 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const catOptions = (sel) => cats.filter((c) => c.isActive || c.id === sel).map((c) =>
     html`<option value="${c.id}" ${raw(c.id === sel ? 'selected' : '')}>${'   '.repeat(c.depth - 1)}${c.name}</option>`).join('');
@@ -200,8 +201,8 @@
       submitText: 'Save new price',
       body: html`<div class="form-grid">
         <div class="field"><label for="np">New price (Rs)</label><input class="input" id="np" name="price" type="number" step="0.01" min="0.01" value="${u.price}" required></div>
-        <div class="field"><label for="sd">Starts on</label><input class="input" id="sd" name="start" type="date" min="${today()}" value="${today()}" required></div>
-      </div><p class="hint muted small">The current price ends the day before. Price periods can never overlap (BR-06).</p>`,
+        <div class="field"><label for="sd">Starts on</label><input class="input" id="sd" name="start" type="date" min="${tomorrow()}" value="${tomorrow()}" required></div>
+      </div><p class="hint muted small">New prices start tomorrow at the earliest, so bills open today keep today's price (EC-06). The current price ends the day before. Price periods never overlap (BR-06).</p>`,
       onSubmit: (f) => api(`/units/${u.id}/prices`, { method: 'POST', body: { price: Number(f.price.value), startDate: f.start.value } }),
     });
     if (ok) { toast('New price saved.'); load(); }

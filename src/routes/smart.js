@@ -5,6 +5,7 @@ const pool = require('../db');
 const { can } = require('../auth');
 const { HttpError, check } = require('../http');
 const { logActivity } = require('../activity');
+const dss = require('../dss');
 
 const router = express.Router();
 const DEMAND_DAYS = 90; // window for "average daily demand"
@@ -72,14 +73,14 @@ router.get('/reorder', can('purchasing.manage', 'reports.view'), async (req, res
   const out = rows.map((r) => {
     const factor = factors.get(r.id) || 1;
     const lead = r.leadDays || 0;
-    const rop = r.avgDaily * factor * lead + Number(r.safety);
+    const rop = dss.reorderPoint({ avgDaily: r.avgDaily, factor, leadDays: lead, safety: r.safety });
     const usable = Number(r.stock);
     // DSS-01 flags on usable stock alone ("ROP 55, stock 45 -> flagged");
     // DSS-02 then subtracts what is already on order, so nothing is ordered twice
-    const flagged = usable <= rop && r.avgDaily > 0;
-    const needBase = Math.max(0, Number(r.target) - usable - Number(r.onOrder));
+    const flagged = dss.needsReorder(usable, rop, r.avgDaily);
+    const order = dss.suggestedOrder({ target: r.target, stock: usable, onOrder: r.onOrder, factor: r.factor });
     return { ...r, lead, factor, rop, flagged, daysLeft: r.avgDaily > 0 ? usable / (r.avgDaily * factor) : null,
-      suggestedBase: flagged ? needBase : 0, suggestedUnits: flagged && r.factor ? Math.ceil(needBase / r.factor) : 0 };
+      suggestedBase: flagged ? order.base : 0, suggestedUnits: flagged ? order.units : 0 };
   }).sort((a, b) => (b.flagged - a.flagged) || ((a.daysLeft ?? 1e9) - (b.daysLeft ?? 1e9)));
   res.json({ events, demandDays: DEMAND_DAYS, rows: out });
 });
@@ -107,16 +108,14 @@ router.get('/forecast/:productId', can('purchasing.manage', 'reports.view'), asy
     series.push({ day: key, actual: byDay.get(key) || 0 });
   }
   // SMA forecast for each day = average of the n days before it
-  for (let i = n; i < series.length; i++) {
-    series[i].forecast = series.slice(i - n, i).reduce((a, x) => a + x.actual, 0) / n;
-  }
+  const forecasts = dss.smaSeries(series.map((x) => x.actual), n);
+  series.forEach((x, i) => { x.forecast = forecasts[i]; });
   const shown = series.slice(n);
-  const next = series.slice(-n).reduce((a, x) => a + x.actual, 0) / n;
+  const next = dss.sma(series.map((x) => x.actual), n);
   // accuracy on the last 14 days (days with no sale are skipped, % error is undefined there)
-  const test = shown.slice(-holdout).filter((x) => x.actual > 0);
-  const mape = test.length ? (test.reduce((a, x) => a + Math.abs(x.forecast - x.actual) / x.actual, 0) / test.length) * 100 : null;
+  const acc = dss.accuracy(shown.slice(-holdout));
   res.json({ product: p, method: `Simple moving average of the last ${n} days`, period: n, series: shown, nextDay: next,
-    next7: next * 7, accuracy: { days: holdout, tested: test.length, mape, accuracy: mape === null ? null : Math.max(0, 100 - mape) } });
+    next7: next * 7, accuracy: { days: holdout, ...acc } });
 });
 
 // FR-DSS-05: supplier ranking for one product
@@ -147,17 +146,7 @@ router.get('/suppliers/:productId', can('purchasing.manage', 'reports.view'), as
     if (r.maxOrder !== null && units > r.maxOrder) reason = `can supply at most ${r.maxOrder} ${r.unitName}`;
     return { ...r, unitsNeeded: Math.max(units, Number(r.minOrder)), eligible: !reason, reason };
   });
-  const ok = withQty.filter((r) => r.eligible);
-  const lowest = Math.min(...ok.map((r) => r.costPerBase));
-  const fastest = Math.min(...ok.map((r) => r.leadDays));
-  const ranked = withQty.map((r) => {
-    if (!r.eligible) return { ...r, score: null };
-    const priceScore = (lowest / r.costPerBase) * 100;
-    const deliveryScore = (fastest / r.leadDays) * 100;
-    const reliability = r.deliveries ? Number(r.onTimePct) : 100;
-    return { ...r, priceScore, deliveryScore, reliability, noHistory: !r.deliveries,
-      score: priceScore * w.price + deliveryScore * w.delivery + reliability * w.reliability };
-  }).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+  const ranked = dss.rankSuppliers(withQty, w);
   res.json({ product: p, needBase, weights: w, rows: ranked });
 });
 
@@ -181,8 +170,8 @@ async function markdownCandidates() {
   return rows.map((r) => {
     const price = Number(r.pricePerBase) || 0;
     // the deepest discount that still covers cost
-    const maxPct = price > 0 ? Math.max(0, Math.floor((1 - r.cost / price) * 1000) / 10) : 0;
-    const suggested = r.rulePct === null ? 0 : Math.min(Number(r.rulePct), maxPct);
+    const maxPct = dss.maxMarkdownPct(r.cost, price);
+    const suggested = dss.suggestedMarkdown(r.rulePct, r.cost, price);
     return { ...r, maxPct, suggestedPct: suggested, valueAtCost: r.qty * r.cost,
       newPricePerBase: price * (1 - (r.approvedPct || r.recommendedPct || suggested) / 100), pricePerBase: price };
   });
@@ -223,7 +212,7 @@ router.post('/markdowns/:id/approve', can('markdowns.approve'), async (req, res)
      FROM batch_markdowns m JOIN batches b ON b.batch_id = m.batch_id WHERE m.markdown_id = ?`, [id]);
   if (!m) throw new HttpError(404, 'Recommendation not found.');
   if (m.status !== 'PENDING') throw new HttpError(400, 'Only a pending recommendation can be approved.');
-  const maxPct = Math.floor((1 - m.cost / m.price) * 1000) / 10;
+  const maxPct = dss.maxMarkdownPct(m.cost, m.price);
   if (!(pct > 0 && pct <= 90)) throw new HttpError(400, 'Discount must be between 0 and 90%.');
   if (pct > maxPct) throw new HttpError(400, `At ${pct}% the price falls below cost. The most allowed is ${maxPct}%.`);
   await pool.withUser(req.user.id, (conn) => conn.query(

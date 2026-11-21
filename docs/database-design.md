@@ -1092,4 +1092,5 @@ The rupee value of redeemed points is a `sale_payments` row with method `POINTS`
 - `purchase_orders.status` gains **CLOSED**: a partly delivered PO that the manager closes because the rest will not come (EC-08).
 - `batch_markdowns.active_flag` (generated): only one PENDING or APPROVED markdown per batch.
 - **Prices include tax** (as on printed Pakistani price tags). `tax_amount = line_total × rate ÷ (100 + rate)`, so the customer never pays above the printed price (BR-15).
+- **EC-06:** prices are stored per date, so a new price starts **tomorrow at the earliest**. Every bill on the current day (including one open on the screen) keeps the current price; bills from the next day use the new price.
 - Extra views: `v_category_paths` (recursive CTE), `v_on_order`, `v_supplier_grn_dues`, `v_stock_check`, `v_daily_sales`, `v_pending_approvals`.

@@ -5,6 +5,7 @@ CS2134 Database Systems project. A web system for a supermarket: inventory, bill
 - Requirements: [docs/srs.docx](docs/srs.docx)
 - Phase plan: [docs/PHASES.md](docs/PHASES.md)
 - Database design: [docs/database-design.md](docs/database-design.md) · ER diagram: open `docs/er-diagram.html` in a browser (rebuild with `npm run er`)
+- Testing and results: [docs/TESTING.md](docs/TESTING.md) · Demo script: [docs/DEMO.md](docs/DEMO.md) · Final report: [docs/REPORT.md](docs/REPORT.md)
 
 **Stack:** Node.js + Express · MySQL 8.0 · HTML/CSS/JavaScript
 
@@ -13,10 +14,10 @@ CS2134 Database Systems project. A web system for a supermarket: inventory, bill
 ```
 .env.example  copy to .env (your passwords, never committed)
 database/   schema.sql (tables, triggers, views, procedures) and seed.sql (sample data)
-docs/       SRS, phase plan, database design, ER diagram
+docs/       SRS, phase plan, database design, ER diagram, testing, demo script, final report
 public/     web pages: css/app.css (design system), js/ui.js + js/layout.js (shared), js/pages/*.js (one per page)
-scripts/    database tools: reset, seed generator, tests, ER page builder
-src/        Express API: auth.js (login, role checks), routes/*.js (one file per area)
+scripts/    database tools: reset, seed generator, tests, backup/restore, speed check, ER page builder
+src/        Express API: auth.js (login, role checks), dss.js (smart formulas), routes/*.js (one file per area)
 ```
 
 ## Setup (do this once on your PC)
@@ -108,7 +109,11 @@ Open http://localhost:5050. It should say **Database status: connected**.
 |---|---|
 | `npm run db:reset` | Rebuild the database with 12 months of history |
 | `npm run db:reset -- --days=30` | Faster rebuild with 30 days |
-| `npm test` | Check all business rules on a test copy |
+| `npm test` | Formula unit tests + all business rules on a test copy |
+| `npm run test:unit` | Only the smart-formula tests (no database needed) |
+| `npm run perf` | Speed check of barcode lookup and reports (start the app first) |
+| `npm run db:backup` | Back up the database into `backups/` (never committed) |
+| `npm run db:restore` | Restore the newest backup into `grocery_mart_test` and check every table |
 | `npm run db:procs` | Reload only the stored procedures after editing PART 4 of `schema.sql` (keeps all data) |
 | `npm run db:seed:build` | Regenerate `seed.sql` after editing `scripts/generate-seed.js` |
 | `npm run er` | Rebuild the ER diagram page after editing the design doc |
@@ -120,3 +125,7 @@ Open http://localhost:5050. It should say **Database status: connected**.
 3. Commit small changes with clear messages.
 4. `git push` and open a Pull Request; a teammate reviews it.
 5. Schema changes only in `database/schema.sql`, agreed with the group.
+
+## Daily backup
+
+Set up a daily Windows Task Scheduler job on the shop PC. The steps are in [docs/TESTING.md](docs/TESTING.md#daily-backup-with-windows-task-scheduler-set-up-once-on-the-shop-pc). Run `npm run db:restore` once a week to prove the backups work.
