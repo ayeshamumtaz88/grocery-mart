@@ -9,6 +9,10 @@ GM.layout = (() => {
     { label: 'Overview', items: [
       { href: '/dashboard.html', text: 'Dashboard', icon: 'dashboard', perm: 'dashboard.view' },
     ] },
+    { label: 'Sales', items: [
+      { href: '/pos.html', text: 'Billing', icon: 'scan', perm: 'pos.sell' },
+      { href: '/bills.html', text: 'Bills & returns', icon: 'receipt', perm: 'pos.sell', also: ['/receipt.html'] },
+    ] },
     { label: 'Catalog', items: [
       { href: '/products.html', text: 'Products', icon: 'box', perm: 'products.view', also: ['/product.html'] },
       { href: '/categories.html', text: 'Categories & tax', icon: 'filter', perm: 'categories.edit' },

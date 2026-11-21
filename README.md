@@ -109,6 +109,7 @@ Open http://localhost:5050. It should say **Database status: connected**.
 | `npm run db:reset` | Rebuild the database with 12 months of history |
 | `npm run db:reset -- --days=30` | Faster rebuild with 30 days |
 | `npm test` | Check all business rules on a test copy |
+| `npm run db:procs` | Reload only the stored procedures after editing PART 4 of `schema.sql` (keeps all data) |
 | `npm run db:seed:build` | Regenerate `seed.sql` after editing `scripts/generate-seed.js` |
 | `npm run er` | Rebuild the ER diagram page after editing the design doc |
 

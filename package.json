@@ -10,7 +10,8 @@
     "er": "node scripts/build-er-page.js",
     "db:reset": "node scripts/db-reset.js",
     "db:seed:build": "node scripts/generate-seed.js",
-    "test": "node scripts/test-db.js"
+    "test": "node scripts/test-db.js",
+    "db:procs": "node scripts/db-reset.js --procs-only"
   },
   "engines": {
     "node": ">=20"

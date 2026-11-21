@@ -133,6 +133,18 @@ async function checkout(shift, lines, payments = [{ method: 'CASH' }], { custome
     return `Rs ${line.line_total} includes Rs ${line.tax_amount} GST`;
   });
 
+  await test('FR-POS-02', 'Screen quote equals the saved bill (shared pricing procedure)', async () => {
+    const lines = [{ product_unit_id: await unitId('P042', 'Box (12)'), quantity: 2 },
+      { product_unit_id: await unitId('P010', 'Kilogram'), quantity: 1.25 },
+      { product_unit_id: await unitId('P005', 'Dozen'), quantity: 1 }];
+    const [q] = await conn.query('CALL sp_quote_cart(?)', [JSON.stringify(lines)]);
+    const quoted = q[0].reduce((a, l) => a + (l.gross - l.discount - l.manualDiscount), 0);
+    const sale = await checkout(shift1, lines);
+    const saved = await one('SELECT grand_total FROM sales WHERE sale_id = ?', [sale.sale_id]);
+    expect(Math.abs(quoted - saved.grand_total) < 0.011, `quote ${quoted} vs bill ${saved.grand_total}`);
+    return `quote Rs ${quoted.toFixed(2)} = bill Rs ${saved.grand_total}`;
+  });
+
   await test('FR-PAY-02', 'Split payment: part cash, part JazzCash, change calculated', async () => {
     const sale = await checkout(shift1, [{ product_unit_id: await unitId('P001', 'Pack 1 L'), quantity: 3 }],
       [{ method: 'JAZZCASH', amount: 500, reference_no: `TEST-${Date.now()}` }, { method: 'CASH', amount_received: 1000 }]);

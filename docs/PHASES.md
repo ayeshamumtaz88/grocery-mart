@@ -12,7 +12,7 @@ Stack: Node.js + Express (API) · MySQL 8.0 (database) · HTML/CSS/JavaScript (p
 | 4 | Login & Admin | Login with bcrypt, roles (Admin/Manager/Cashier), staff accounts, permissions, activity log, dashboard — plus the shared design system (`public/css/app.css`) | 3.1 | Done |
 | 5 | Products & Pricing | Categories, products, selling units, barcodes, price history, tax classes, promotions | 3.2, 3.8 | Done |
 | 6 | Inventory & Suppliers | Batches, FEFO, stock movements, counts, write-offs, suppliers, purchase orders, GRN, supplier returns | 3.3, 3.4 | Done |
-| 7 | Billing POS | Billing screen, barcode scan, checkout transaction with locking, payments, receipts, returns, cashier shifts | 3.5, 3.6, 3.7 | Not started |
+| 7 | Billing POS | Billing screen, barcode scan, checkout transaction with locking, payments, receipts, returns, cashier shifts | 3.5, 3.6, 3.7 | Done |
 | 8 | Customers / Finance / Alerts | Customers and loyalty points, supplier payments, expenses, cash book, alerts | 3.9, 3.10, 3.11 | Not started |
 | 9 | Reports & Smart features | Sales reports, profit & loss, charts, reorder point, forecast, supplier ranking, expiry markdowns, suspicious-activity alerts | 3.12, 3.13 | Not started |
 | 10 | Testing & Demo | Test all edge cases (EC-01 to EC-13), demo scenarios (6.4), backup/restore, final report | 5, 6 | Not started |

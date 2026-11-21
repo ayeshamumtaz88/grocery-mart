@@ -4,6 +4,7 @@
 //   npm run db:reset -- --days=30            shorter history (faster)
 //   npm run db:reset -- --schema-only        tables etc. only, no data
 //   npm run db:reset -- --db=grocery_mart_test --days=5
+//   npm run db:procs                         re-create only the stored procedures (keeps all data)
 //
 // Reads DB_HOST, DB_PORT, DB_USER, DB_PASSWORD, DB_NAME from .env.
 require('dotenv').config({ quiet: true });
@@ -68,10 +69,24 @@ async function reset({ db, days = 365, schemaOnly = false, quiet = false } = {})
   return out;
 }
 
-module.exports = { reset };
+// Re-creates only PART 4 (stored procedures) of schema.sql. Every procedure starts with
+// DROP PROCEDURE IF EXISTS, so this is safe on a database full of data.
+async function reloadProcedures(db) {
+  const schema = fs.readFileSync(path.join(root, 'database/schema.sql'), 'utf8');
+  const at = schema.indexOf('--  PART 4');
+  if (at < 0) throw new Error('PART 4 not found in schema.sql');
+  const part4 = schema.slice(schema.lastIndexOf('\n', at - 2) + 1);
+  await runSql(`stored procedures -> ${db}`, part4, db);
+}
+
+module.exports = { reset, reloadProcedures };
 
 if (require.main === module) {
   const db = arg('db') || process.env.DB_NAME || 'grocery_mart';
+  if (process.argv.includes('--procs-only')) {
+    reloadProcedures(db).then(() => console.log('Procedures updated.')).catch((err) => { console.error(`\n${err.message}`); process.exit(1); });
+    return;
+  }
   reset({ db, days: arg('days') || 365, schemaOnly: process.argv.includes('--schema-only') })
     .then(() => console.log(`\nDatabase "${db}" is ready.`))
     .catch((err) => { console.error('\n' + err.message); process.exit(1); });

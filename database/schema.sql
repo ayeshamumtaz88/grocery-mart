@@ -1255,6 +1255,157 @@ GROUP BY sc.stock_count_id;
 DELIMITER $$
 
 -- ---------------------------------------------------------------------
+--  sp_price_cart: shared by sp_checkout and sp_quote_cart, so the screen total and the
+--  saved bill always agree. Fills TEMPORARY TABLE tmp_cart: unit, today's price, tax,
+--  base quantity (BR-02) and the best promotion combination (FR-PRC-03/04).
+-- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_price_cart$$
+CREATE PROCEDURE sp_price_cart(IN p_lines JSON, IN p_today DATE)
+BEGIN
+  DECLARE v_n INT;
+  -- 2. Read the cart and look up unit, price and tax for today (FR-POS-02)
+  DROP TEMPORARY TABLE IF EXISTS tmp_cart, tmp_promo, tmp_fefo;
+  CREATE TEMPORARY TABLE tmp_cart (
+    line_no              INT PRIMARY KEY,
+    product_unit_id      INT,
+    quantity             DECIMAL(12,3),
+    manual_discount      DECIMAL(12,2) NOT NULL DEFAULT 0,
+    discount_approved_by INT,
+    product_id           INT,
+    category_id          INT,
+    factor               DECIMAL(12,3),
+    is_loose             BOOLEAN,
+    unit_price           DECIMAL(12,2),
+    tax_rate             DECIMAL(5,2),
+    base_qty             DECIMAL(14,3),
+    gross                DECIMAL(12,2),
+    nonstack_best        DECIMAL(12,2) NOT NULL DEFAULT 0,
+    stack_sum            DECIMAL(12,2) NOT NULL DEFAULT 0,
+    promo_disc           DECIMAL(12,2) NOT NULL DEFAULT 0,
+    promo_id             INT,
+    est_markdown         DECIMAL(12,2) NOT NULL DEFAULT 0,   -- used by sp_quote_cart only
+    available_base       DECIMAL(14,3) NOT NULL DEFAULT 0    -- used by sp_quote_cart only
+  );
+  INSERT INTO tmp_cart (line_no, product_unit_id, quantity, manual_discount, discount_approved_by)
+  SELECT j.line_no, j.product_unit_id, j.quantity, COALESCE(j.manual_discount, 0), j.approved_by
+  FROM JSON_TABLE(p_lines, '$[*]' COLUMNS (
+         line_no         FOR ORDINALITY,
+         product_unit_id INT           PATH '$.product_unit_id',
+         quantity        DECIMAL(12,3) PATH '$.quantity',
+         manual_discount DECIMAL(12,2) PATH '$.manual_discount',
+         approved_by     INT           PATH '$.discount_approved_by')) AS j;
+
+  SELECT COUNT(*) INTO v_n FROM tmp_cart;
+  IF v_n = 0 THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The bill has no items';
+  END IF;
+
+  UPDATE tmp_cart c
+  JOIN product_units u ON u.product_unit_id = c.product_unit_id AND u.is_active AND u.is_sellable
+  JOIN products p      ON p.product_id = u.product_id AND p.is_active
+  JOIN tax_classes t   ON t.tax_class_id = p.tax_class_id
+  JOIN unit_prices pr  ON pr.product_unit_id = u.product_unit_id
+                      AND pr.start_date <= p_today
+                      AND (pr.end_date IS NULL OR pr.end_date >= p_today)
+  SET c.product_id  = p.product_id,
+      c.category_id = p.category_id,
+      c.factor      = u.conversion_factor,
+      c.is_loose    = p.is_loose,
+      c.unit_price  = pr.price,
+      c.tax_rate    = t.rate,
+      c.base_qty    = ROUND(c.quantity * u.conversion_factor, 3),          -- BR-02
+      c.gross       = ROUND(c.quantity * pr.price, 2);
+
+  IF EXISTS (SELECT 1 FROM tmp_cart WHERE product_id IS NULL) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Item not found, inactive, or has no price today (EC-11)';
+  END IF;
+  IF EXISTS (SELECT 1 FROM tmp_cart WHERE quantity IS NULL OR quantity <= 0) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Quantity must be more than zero';
+  END IF;
+  IF EXISTS (SELECT 1 FROM tmp_cart WHERE NOT is_loose AND quantity <> FLOOR(quantity)) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FR-PRD-05: packaged items are sold in whole numbers only';
+  END IF;
+  -- 3. Promotions on the product or its category / parent category (FR-PRC-03/04)
+  CREATE TEMPORARY TABLE tmp_promo AS
+  SELECT c.line_no, pm.promotion_id, pm.is_stackable,
+         LEAST(c.gross, ROUND(CASE pm.promo_type
+                                WHEN 'PERCENT' THEN c.gross * pm.value / 100
+                                WHEN 'FIXED'   THEN pm.value * c.quantity
+                                ELSE FLOOR(c.quantity / (pm.buy_qty + pm.get_qty)) * pm.get_qty * c.unit_price
+                              END, 2)) AS disc
+  FROM tmp_cart c
+  JOIN categories c1      ON c1.category_id = c.category_id
+  LEFT JOIN categories c2 ON c2.category_id = c1.parent_id
+  JOIN promotions pm      ON pm.is_active
+                         AND p_today BETWEEN pm.start_date AND pm.end_date
+                         AND (pm.product_id = c.product_id
+                              OR pm.category_id IN (c1.category_id, c2.category_id, c2.parent_id));
+
+  -- Best valid combination: the best single non-stackable offer, or all stackable offers together
+  UPDATE tmp_cart c
+  JOIN (SELECT line_no,
+               COALESCE(MAX(CASE WHEN NOT is_stackable THEN disc END), 0) AS nb,
+               COALESCE(SUM(CASE WHEN is_stackable THEN disc END), 0)     AS ss
+        FROM tmp_promo GROUP BY line_no) x ON x.line_no = c.line_no
+  SET c.nonstack_best = x.nb,
+      c.stack_sum     = x.ss,
+      c.promo_disc    = LEAST(c.gross - c.manual_discount, GREATEST(x.nb, x.ss));
+
+  UPDATE tmp_cart c
+  SET c.promo_id = (SELECT p.promotion_id FROM tmp_promo p
+                    WHERE p.line_no = c.line_no AND p.is_stackable = (c.stack_sum > c.nonstack_best)
+                    ORDER BY p.disc DESC, p.promotion_id LIMIT 1)
+  WHERE c.promo_disc > 0;
+END$$
+
+-- ---------------------------------------------------------------------
+--  sp_quote_cart: live bill preview for the billing screen (nothing is saved, no locks).
+--  Returns one row per line with price, promotion, estimated near-expiry markdown
+--  and how much sellable stock there is.
+-- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_quote_cart$$
+CREATE PROCEDURE sp_quote_cart(IN p_lines JSON)
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    DROP TEMPORARY TABLE IF EXISTS tmp_cart, tmp_promo, tmp_fefo;
+    RESIGNAL;
+  END;
+  CALL sp_price_cart(p_lines, CURDATE());
+
+  -- FEFO order of the sellable batches of the products in the cart (read only)
+  CREATE TEMPORARY TABLE tmp_fefo AS
+  SELECT b.batch_id, b.product_id, b.qty_remaining,
+         SUM(b.qty_remaining) OVER (PARTITION BY b.product_id ORDER BY b.expiry_date IS NULL, b.expiry_date, b.batch_id) AS running_total
+  FROM batches b
+  WHERE b.product_id IN (SELECT product_id FROM tmp_cart) AND b.qty_remaining > 0
+    AND (b.expiry_date IS NULL OR b.expiry_date >= CURDATE());
+
+  -- (a temporary table can be read only once per statement, so two updates)
+  UPDATE tmp_cart c
+  SET c.available_base = (SELECT COALESCE(SUM(f.qty_remaining), 0) FROM tmp_fefo f WHERE f.product_id = c.product_id);
+  UPDATE tmp_cart c
+  SET c.est_markdown = (SELECT COALESCE(ROUND(SUM(LEAST(f.qty_remaining, c.base_qty - (f.running_total - f.qty_remaining))
+                                                  * c.unit_price / c.factor * m.approved_pct / 100), 2), 0)
+                        FROM tmp_fefo f JOIN batch_markdowns m ON m.batch_id = f.batch_id AND m.status = 'APPROVED'
+                        WHERE f.product_id = c.product_id AND f.running_total - f.qty_remaining < c.base_qty);
+
+  SELECT c.line_no AS lineNo, c.product_unit_id AS unitId, c.product_id AS productId, p.code, p.name,
+         u.unit_name AS unitName, p.base_unit AS baseUnit, c.is_loose AS isLoose, c.factor,
+         c.quantity, c.base_qty AS baseQty, c.unit_price AS unitPrice, u.printed_price AS printedPrice, c.tax_rate AS taxRate,
+         c.gross, LEAST(c.gross - c.manual_discount, c.promo_disc + c.est_markdown) AS discount,
+         c.promo_disc AS promoDiscount, c.est_markdown AS markdown, pm.name AS promotion,
+         c.manual_discount AS manualDiscount, c.available_base AS availableBase
+  FROM tmp_cart c
+  JOIN product_units u ON u.product_unit_id = c.product_unit_id
+  JOIN products p      ON p.product_id = c.product_id
+  LEFT JOIN promotions pm ON pm.promotion_id = c.promo_id
+  ORDER BY c.line_no;
+
+  DROP TEMPORARY TABLE IF EXISTS tmp_cart, tmp_promo, tmp_fefo;
+END$$
+
+-- ---------------------------------------------------------------------
 --  sp_checkout: complete one bill (FR-POS-04, BR-01..07, EC-01..03)
 --
 --  p_lines    [{"product_unit_id":12,"quantity":2},
@@ -1263,6 +1414,7 @@ DELIMITER $$
 --              {"method":"CASH","amount":null,"amount_received":1000}]
 --             amount null = "the rest of the bill" (only one payment may do this)
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_checkout$$
 CREATE PROCEDURE sp_checkout(
   IN  p_shift_id      INT,
   IN  p_customer_id   INT,
@@ -1327,66 +1479,10 @@ BEGIN
   SELECT CAST(setting_value AS DECIMAL(10,2)) INTO v_per_100     FROM settings WHERE setting_key = 'points_per_100';
   SELECT CAST(setting_value AS UNSIGNED)      INTO v_pts_days    FROM settings WHERE setting_key = 'points_expiry_days';
 
-  -- 2. Read the cart and look up unit, price and tax for today (FR-POS-02)
-  DROP TEMPORARY TABLE IF EXISTS tmp_cart, tmp_promo, tmp_pay;
-  CREATE TEMPORARY TABLE tmp_cart (
-    line_no              INT PRIMARY KEY,
-    product_unit_id      INT,
-    quantity             DECIMAL(12,3),
-    manual_discount      DECIMAL(12,2) NOT NULL DEFAULT 0,
-    discount_approved_by INT,
-    product_id           INT,
-    category_id          INT,
-    factor               DECIMAL(12,3),
-    is_loose             BOOLEAN,
-    unit_price           DECIMAL(12,2),
-    tax_rate             DECIMAL(5,2),
-    base_qty             DECIMAL(14,3),
-    gross                DECIMAL(12,2),
-    nonstack_best        DECIMAL(12,2) NOT NULL DEFAULT 0,
-    stack_sum            DECIMAL(12,2) NOT NULL DEFAULT 0,
-    promo_disc           DECIMAL(12,2) NOT NULL DEFAULT 0,
-    promo_id             INT
-  );
-  INSERT INTO tmp_cart (line_no, product_unit_id, quantity, manual_discount, discount_approved_by)
-  SELECT j.line_no, j.product_unit_id, j.quantity, COALESCE(j.manual_discount, 0), j.approved_by
-  FROM JSON_TABLE(p_lines, '$[*]' COLUMNS (
-         line_no         FOR ORDINALITY,
-         product_unit_id INT           PATH '$.product_unit_id',
-         quantity        DECIMAL(12,3) PATH '$.quantity',
-         manual_discount DECIMAL(12,2) PATH '$.manual_discount',
-         approved_by     INT           PATH '$.discount_approved_by')) AS j;
-
+  -- 2-3. Price the cart: unit, today's price, tax, best promotions (shared with sp_quote_cart)
+  DROP TEMPORARY TABLE IF EXISTS tmp_pay;
+  CALL sp_price_cart(p_lines, v_today);
   SELECT COUNT(*) INTO v_n FROM tmp_cart;
-  IF v_n = 0 THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'The bill has no items';
-  END IF;
-
-  UPDATE tmp_cart c
-  JOIN product_units u ON u.product_unit_id = c.product_unit_id AND u.is_active AND u.is_sellable
-  JOIN products p      ON p.product_id = u.product_id AND p.is_active
-  JOIN tax_classes t   ON t.tax_class_id = p.tax_class_id
-  JOIN unit_prices pr  ON pr.product_unit_id = u.product_unit_id
-                      AND pr.start_date <= v_today
-                      AND (pr.end_date IS NULL OR pr.end_date >= v_today)
-  SET c.product_id  = p.product_id,
-      c.category_id = p.category_id,
-      c.factor      = u.conversion_factor,
-      c.is_loose    = p.is_loose,
-      c.unit_price  = pr.price,
-      c.tax_rate    = t.rate,
-      c.base_qty    = ROUND(c.quantity * u.conversion_factor, 3),          -- BR-02
-      c.gross       = ROUND(c.quantity * pr.price, 2);
-
-  IF EXISTS (SELECT 1 FROM tmp_cart WHERE product_id IS NULL) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Item not found, inactive, or has no price today (EC-11)';
-  END IF;
-  IF EXISTS (SELECT 1 FROM tmp_cart WHERE quantity IS NULL OR quantity <= 0) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Quantity must be more than zero';
-  END IF;
-  IF EXISTS (SELECT 1 FROM tmp_cart WHERE NOT is_loose AND quantity <> FLOOR(quantity)) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'FR-PRD-05: packaged items are sold in whole numbers only';
-  END IF;
   IF EXISTS (SELECT 1 FROM tmp_cart c
              LEFT JOIN users u ON u.user_id = c.discount_approved_by AND u.is_active
              LEFT JOIN roles r ON r.role_id = u.role_id
@@ -1397,37 +1493,6 @@ BEGIN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Extra discount is more than the line amount';
   END IF;
 
-  -- 3. Promotions on the product or its category / parent category (FR-PRC-03/04)
-  CREATE TEMPORARY TABLE tmp_promo AS
-  SELECT c.line_no, pm.promotion_id, pm.is_stackable,
-         LEAST(c.gross, ROUND(CASE pm.promo_type
-                                WHEN 'PERCENT' THEN c.gross * pm.value / 100
-                                WHEN 'FIXED'   THEN pm.value * c.quantity
-                                ELSE FLOOR(c.quantity / (pm.buy_qty + pm.get_qty)) * pm.get_qty * c.unit_price
-                              END, 2)) AS disc
-  FROM tmp_cart c
-  JOIN categories c1      ON c1.category_id = c.category_id
-  LEFT JOIN categories c2 ON c2.category_id = c1.parent_id
-  JOIN promotions pm      ON pm.is_active
-                         AND v_today BETWEEN pm.start_date AND pm.end_date
-                         AND (pm.product_id = c.product_id
-                              OR pm.category_id IN (c1.category_id, c2.category_id, c2.parent_id));
-
-  -- Best valid combination: the best single non-stackable offer, or all stackable offers together
-  UPDATE tmp_cart c
-  JOIN (SELECT line_no,
-               COALESCE(MAX(CASE WHEN NOT is_stackable THEN disc END), 0) AS nb,
-               COALESCE(SUM(CASE WHEN is_stackable THEN disc END), 0)     AS ss
-        FROM tmp_promo GROUP BY line_no) x ON x.line_no = c.line_no
-  SET c.nonstack_best = x.nb,
-      c.stack_sum     = x.ss,
-      c.promo_disc    = LEAST(c.gross - c.manual_discount, GREATEST(x.nb, x.ss));
-
-  UPDATE tmp_cart c
-  SET c.promo_id = (SELECT p.promotion_id FROM tmp_promo p
-                    WHERE p.line_no = c.line_no AND p.is_stackable = (c.stack_sum > c.nonstack_best)
-                    ORDER BY p.disc DESC, p.promotion_id LIMIT 1)
-  WHERE c.promo_disc > 0;
 
   -- 4. Payments (read now, checked after the total is known)
   CREATE TEMPORARY TABLE tmp_pay AS
@@ -1622,6 +1687,7 @@ END$$
 --  sp_create_po: a purchase order sent to a supplier (FR-PUR-02)
 --  p_lines [{"product_unit_id":5,"qty":10,"unit_cost":null}]   cost NULL = supplier's agreed cost
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_create_po$$
 CREATE PROCEDURE sp_create_po(
   IN  p_supplier_id INT,
   IN  p_user_id     INT,
@@ -1666,6 +1732,7 @@ END$$
 --  p_lines [{"po_line_id":7,"qty_received":80,"qty_accepted":75,
 --            "rejection_reason":"Damaged","expiry_date":"2026-12-31"}]
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_receive_grn$$
 CREATE PROCEDURE sp_receive_grn(
   IN  p_po_id       INT,
   IN  p_user_id     INT,
@@ -1745,6 +1812,7 @@ END$$
 --  sp_process_return: customer return against the original bill (FR-RET-01..05, BR-08/09, EC-07)
 --  p_lines [{"sale_line_id":10,"quantity":1,"condition":"RESELLABLE"}]   quantity in selling units
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_process_return$$
 CREATE PROCEDURE sp_process_return(
   IN  p_sale_id       INT,
   IN  p_shift_id      INT,
@@ -1911,6 +1979,7 @@ END$$
 -- ---------------------------------------------------------------------
 --  sp_close_shift: counted cash vs expected cash (FR-PAY-04, EC-12, FR-ALR-04)
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_close_shift$$
 CREATE PROCEDURE sp_close_shift(IN p_shift_id INT, IN p_counted_cash DECIMAL(12,2), IN p_close_time DATETIME)
 BEGIN
   DECLARE v_now      DATETIME DEFAULT COALESCE(p_close_time, NOW());
@@ -1945,6 +2014,7 @@ END$$
 --  sp_write_off: damaged, expired or missing stock (FR-INV-06)
 --  p_reason_code: DAMAGED, EXPIRED or MISSING
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_write_off$$
 CREATE PROCEDURE sp_write_off(
   IN p_batch_id    INT,
   IN p_base_qty    DECIMAL(14,3),
@@ -1981,6 +2051,7 @@ END$$
 -- ---------------------------------------------------------------------
 --  sp_post_stock_count: post an approved physical count as adjustments (FR-INV-05, FR-ALR-04)
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_post_stock_count$$
 CREATE PROCEDURE sp_post_stock_count(IN p_stock_count_id INT, IN p_approved_by INT, IN p_time DATETIME)
 BEGIN
   DECLARE v_now    DATETIME DEFAULT COALESCE(p_time, NOW());
@@ -2040,6 +2111,7 @@ END$$
 -- ---------------------------------------------------------------------
 --  sp_set_price: a new price from a date; the old price period is closed (FR-PRC-01, BR-06)
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_set_price$$
 CREATE PROCEDURE sp_set_price(IN p_unit_id INT, IN p_price DECIMAL(12,2), IN p_start DATE, IN p_user_id INT)
 BEGIN
   DECLARE v_start DATE DEFAULT COALESCE(p_start, CURDATE());
@@ -2062,6 +2134,7 @@ END$$
 -- ---------------------------------------------------------------------
 --  sp_expire_points: points older than the expiry period are removed (BR-14)
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_expire_points$$
 CREATE PROCEDURE sp_expire_points(IN p_date DATE)
 BEGIN
   UPDATE loyalty_point_lots SET points_remaining = 0
