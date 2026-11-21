@@ -155,13 +155,13 @@ const GM = (() => {
 
   // ---------- modal ----------
   // modal({ title, subtitle, body: htmlString, submitText, danger, onSubmit(form) }) -> Promise
-  function modal({ title, subtitle = '', body = '', submitText = 'Save', cancelText = 'Cancel', danger = false, wide = false, onSubmit }) {
+  function modal({ title, subtitle = '', body = '', submitText = 'Save', cancelText = 'Cancel', danger = false, wide = false, width = null, onSubmit }) {
     return new Promise((resolve) => {
       const lastFocus = document.activeElement;
       const back = document.createElement('div');
       back.className = 'modal-backdrop';
       back.innerHTML = html`
-        <form class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" novalidate ${raw(wide ? 'style="width:min(720px,100%)"' : '')}>
+        <form class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" novalidate ${raw(width || wide ? `style="width:min(${width || 720}px,100%)"` : '')}>
           <div class="modal-head">
             <div><h2 id="modal-title">${title}</h2>${raw(subtitle ? html`<p>${subtitle}</p>` : '')}</div>
             <button type="button" class="btn btn-ghost btn-icon btn-sm" data-close aria-label="Close">${raw(icon('x'))}</button>

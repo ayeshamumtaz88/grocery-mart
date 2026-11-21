@@ -11,8 +11,16 @@ GM.layout = (() => {
     ] },
     { label: 'Catalog', items: [
       { href: '/products.html', text: 'Products', icon: 'box', perm: 'products.view', also: ['/product.html'] },
-      { href: '/categories.html', text: 'Categories & tax', icon: 'layers', perm: 'categories.edit' },
+      { href: '/categories.html', text: 'Categories & tax', icon: 'filter', perm: 'categories.edit' },
       { href: '/promotions.html', text: 'Promotions', icon: 'sparkles', perm: 'promotions.edit' },
+    ] },
+    { label: 'Inventory', items: [
+      { href: '/stock.html', text: 'Stock', icon: 'layers', perm: 'inventory.view' },
+      { href: '/stock-counts.html', text: 'Stock counts', icon: 'check', perm: 'stockcount.manage' },
+    ] },
+    { label: 'Purchasing', items: [
+      { href: '/suppliers.html', text: 'Suppliers', icon: 'truck', perm: 'suppliers.manage', also: ['/supplier.html'] },
+      { href: '/purchase-orders.html', text: 'Purchase orders', icon: 'receipt', perm: 'purchasing.manage', also: ['/purchase-order.html'] },
     ] },
     { label: 'Administration', items: [
       { href: '/staff.html', text: 'Staff', icon: 'users', perm: 'users.manage' },

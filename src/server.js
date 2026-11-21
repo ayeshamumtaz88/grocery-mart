@@ -39,6 +39,12 @@ const PAGE_PERMISSIONS = {
   '/product.html': 'products.view',
   '/categories.html': 'categories.edit',
   '/promotions.html': 'promotions.edit',
+  '/stock.html': 'inventory.view',
+  '/stock-counts.html': 'stockcount.manage',
+  '/suppliers.html': 'suppliers.manage',
+  '/supplier.html': 'suppliers.manage',
+  '/purchase-orders.html': 'purchasing.manage',
+  '/purchase-order.html': 'purchasing.manage',
 };
 app.get(['/', '/index.html'], (req, res) => res.redirect('/dashboard.html'));
 app.use(async (req, res, next) => {
@@ -70,6 +76,10 @@ app.use('/api/settings', require('./routes/settings'));
 app.use('/api', require('./routes/categories'));      // /api/categories, /api/tax-classes
 app.use('/api', require('./routes/products'));        // /api/products, /api/units
 app.use('/api/promotions', require('./routes/promotions'));
+app.use('/api/inventory', require('./routes/inventory'));
+app.use('/api/stock-counts', require('./routes/stockcounts'));
+app.use('/api/suppliers', require('./routes/suppliers'));
+app.use('/api/purchase-orders', require('./routes/purchasing'));
 app.use('/api', (req, res, next) => next(new HttpError(404, 'Unknown API route.')));
 app.use(errorHandler);
 
