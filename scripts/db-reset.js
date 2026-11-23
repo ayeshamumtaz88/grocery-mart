@@ -18,13 +18,16 @@ const arg = (name) => {
   return hit ? hit.split('=')[1] : undefined;
 };
 
+// Finds the mysql command-line client: MYSQL_BIN in .env first, then any
+// "C:\Program Files\MySQL\MySQL Server x.y" folder (8.x preferred), then mysql on the PATH.
 function findMysql() {
-  const candidates = [
-    process.env.MYSQL_BIN,
-    'C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysql.exe',
-    'C:\\Program Files\\MySQL\\MySQL Server 8.4\\bin\\mysql.exe',
-  ].filter(Boolean);
-  return candidates.find((p) => fs.existsSync(p)) || 'mysql';
+  if (process.env.MYSQL_BIN && fs.existsSync(process.env.MYSQL_BIN)) return process.env.MYSQL_BIN;
+  const base = 'C:\\Program Files\\MySQL';
+  let folders = [];
+  try { folders = fs.readdirSync(base).filter((f) => /^MySQL Server /i.test(f)); } catch { /* not Windows or not installed there */ }
+  folders.sort((a, b) => (/Server 8\./.test(b) - /Server 8\./.test(a)) || b.localeCompare(a, undefined, { numeric: true }));
+  const hit = folders.map((f) => path.join(base, f, 'bin', 'mysql.exe')).find((p) => fs.existsSync(p));
+  return hit || 'mysql';
 }
 
 // Runs SQL text through the mysql command-line client (it understands DELIMITER).
